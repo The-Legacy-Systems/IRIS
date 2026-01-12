@@ -1,0 +1,154 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+/* ====== Tailwind v4 Theme Configuration ====== */
+@theme {
+  /* Colors - v4 automatically creates utilities like bg-background, text-primary, etc. */
+  --color-background: hsl(220 20% 4%);
+  --color-foreground: hsl(210 40% 98%);
+
+  --color-card: hsl(220 25% 8%);
+  --color-card-foreground: hsl(210 40% 98%);
+
+  --color-popover: hsl(220 25% 10%);
+  --color-popover-foreground: hsl(210 40% 98%);
+
+  --color-primary: hsl(199 89% 48%);
+  --color-primary-foreground: hsl(220 20% 4%);
+
+  --color-secondary: hsl(220 25% 14%);
+  --color-secondary-foreground: hsl(210 40% 98%);
+
+  --color-muted: hsl(220 20% 18%);
+  --color-muted-foreground: hsl(215 20% 55%);
+
+  --color-accent: hsl(280 70% 55%);
+  --color-accent-foreground: hsl(210 40% 98%);
+
+  --color-destructive: hsl(0 72% 51%);
+  --color-destructive-foreground: hsl(210 40% 98%);
+
+  --color-border: hsl(220 20% 18%);
+  --color-input: hsl(220 20% 14%);
+  --color-ring: hsl(199 89% 48%);
+
+  /* IRIS Custom tokens */
+  --color-iris-glow: hsl(199 89% 48%);
+  --color-iris-purple: hsl(280 70% 55%);
+  --color-iris-pink: hsl(330 80% 60%);
+  --color-iris-success: hsl(142 76% 36%);
+  --color-iris-warning: hsl(38 92% 50%);
+  --color-iris-glass: hsl(220 25% 12%);
+
+  /* Radius */
+  --radius-lg: 0.75rem;
+
+  /* Keyframes for custom animations */
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-10px); }
+  }
+  
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px color-mix(in srgb, var(--color-iris-glow) 30%, transparent); }
+    50% { box-shadow: 0 0 40px color-mix(in srgb, var(--color-iris-glow) 60%, transparent); }
+  }
+
+  /* Define animations */
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+}
+
+/* ====== Base Styles ====== */
+@layer base {
+  * {
+    /* Use the variable directly to avoid 'unknown utility' errors during build */
+    border-color: var(--color-border);
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Orbitron', sans-serif;
+    @apply tracking-wider;
+  }
+}
+
+/* ====== Custom Utilities ====== */
+@layer utilities {
+  /* Sci-Fi Glass Panels */
+  .glass-panel {
+    background: linear-gradient(
+      135deg, 
+      color-mix(in srgb, var(--color-iris-glass) 80%, transparent) 0%, 
+      color-mix(in srgb, var(--color-iris-glass) 40%, transparent) 100%
+    );
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+    border-radius: var(--radius-lg);
+  }
+
+  /* Glow Effects */
+  .iris-glow {
+    filter: drop-shadow(0 0 10px var(--color-iris-glow));
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, var(--color-iris-glow), var(--color-iris-purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Grid Background */
+  .bg-grid-pattern {
+    background-image: 
+      linear-gradient(var(--color-border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.2;
+  }
+
+  /* Scrollbar styling for Webkit */
+  .scrollbar-glow::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scrollbar-glow::-webkit-scrollbar-thumb {
+    background: var(--color-primary);
+    border-radius: 10px;
+    box-shadow: 0 0 10px var(--color-primary);
+  }
+
+  /* Disable animations for users who prefer reduced motion or on small mobile */
+  @media (prefers-reduced-motion: reduce), (max-width: 768px) {
+    .animate-float, .animate-pulse-glow {
+      animation: none !important;
+    }
+  }
+}
+
+/* Custom Iris Scrollbar */
+@layer utilities {
+  .iris-scrollbar::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .iris-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .iris-scrollbar::-webkit-scrollbar-thumb {
+    background: hsl(var(--sidebar-border));
+    border-radius: 20px;
+    border: 1px solid transparent;
+    background-clip: content-box;
+  }
+
+  .iris-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--sidebar-accent-foreground) / 0.3);
+  }
+}
