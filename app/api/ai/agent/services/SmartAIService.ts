@@ -1,6 +1,6 @@
 // src/services/SmartAIService.ts
-import { handleGmailSend } from "@/app/api/ai/agent/services/googleService";
-import { pipedriveTools } from "@/app/api/ai/agent/tools/pipedrive-tools";
+import { sendGmailEmail } from "./googleService";
+import { pipedriveTools } from "../tools/pipedrive-tools";
 
 interface Decision {
   service: string;
@@ -16,7 +16,7 @@ export const SmartAIService = {
 
       if (service === "gmail" && action === "create") {
         const { recipient, message } = extracted_data;
-        return await handleGmailSend(userId, recipient, message);
+        return await sendGmailEmail(userId, recipient, message);
       }
 
       if (service === "pipedrive" && action === "create") {

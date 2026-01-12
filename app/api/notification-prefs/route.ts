@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { supabaseAdmin } from '../../lib/supabaseAdmin';
 import {
   NotificationPrefs,
   NotificationPriority,
-} from '@/types-interfaces/notifications';
+} from '../../types-interfaces/notifications';
 
 
 export async function GET(req: Request) {

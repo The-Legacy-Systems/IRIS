@@ -1,6 +1,6 @@
 // src/app/api/openai/test/controller.ts
-import { callOpenAi } from '@/services/openaiService';
-import { Message } from '@/types-interfaces/openai';
+import { callOpenAi } from '../../../services/openaiService';
+import { Message } from '../../../types-interfaces/openai';
 
 export async function handleOpenAiTest(prompt: string) {
     const messages: Message[] = [{ role: 'user', content: prompt }];

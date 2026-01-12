@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { pdFetch } from '@/lib/pipedriveClient';
+import { pdFetch } from '../../../lib/pipedriveClient';
 
 
 export async function GET(req: Request) {

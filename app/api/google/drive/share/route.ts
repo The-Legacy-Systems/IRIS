@@ -5,7 +5,7 @@ import {
   requireUserEmailFromCookie,
   mapGoogleError,
 } from '@/app/api/google/utils/auth';
-import { sendNotification } from '@/lib/notify'; 
+import { sendNotification } from '../../../../lib/notify'; 
 
 export async function POST(req: Request) {
   try {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sendNotification } from '@/lib/notify';
+import { sendNotification } from '../../lib/notify';
 
 
 export async function GET() {

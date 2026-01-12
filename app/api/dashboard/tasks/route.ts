@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getGoogleTasks } from '@/app/api/ai/handlers/google';
-import { sendNotification } from '@/lib/notify';
+import { sendNotification } from '../../../lib/notify';
 
 
 type GoogleTaskResult =
