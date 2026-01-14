@@ -90,7 +90,7 @@ export async function GET(req: Request) {
 
     
     const res = NextResponse.redirect(
-      `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/dashboard`
+      `${process.env.NEXT_PUBLIC_APP_URL}/dashboard`
     );
 
     res.cookies.set("iris-user", JSON.stringify(cookiePayload), {
