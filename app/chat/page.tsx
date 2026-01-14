@@ -10,6 +10,7 @@ import { cn } from "../lib/utils";
 import { Layout } from "../components/iris/Layout";
 import api from "../lib/api";
 import { Send, Plus, MoreVertical, Mic, MicOff } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
 
 interface Conversation {
   id: string;
@@ -26,6 +27,7 @@ interface Message {
 }
 
 export default function Chat() {
+  const { user } = useAuth(); // Get user from auth context
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -36,7 +38,7 @@ export default function Chat() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
 
- 
+
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -93,29 +95,34 @@ export default function Chat() {
     }
   };
 
- 
+
   const handleCreateConversation = async () => {
     try {
-      const res = await api.post("/ai/chat/create", {
-        title: `New Conversation ${conversations.length + 1}`,
+      const res = await api.post("/ai/chat/session", {
+        user_id: user?.id, 
+        title: `New Chat`,
       });
 
+      console.log(res)
+
       const session = res.data?.data;
-      if (!session?.session_id) return;
+      if (!session?.id) return; 
 
       const convo = {
-        id: session.session_id,
+        id: session.id, 
         title: session.title,
-        preview: "",
-        updated_at: new Date().toISOString(),
+        preview: session.preview || "",
+        updated_at: session.created_at,
       };
 
-      setConversations((p) => [convo, ...p]);
-      selectConversation(convo.id);
+      setConversations((prev) => [convo, ...prev]);
+      setSelectedConversation(convo.id);
+      setMessages([]);
     } catch (e) {
       console.error("Create failed", e);
     }
   };
+
 
   const handleSendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? message).trim();
@@ -162,7 +169,7 @@ export default function Chat() {
     }
   };
 
-  
+
   const toggleListening = () => {
     if (isListening) {
       recognitionRef.current?.stop();
@@ -191,7 +198,7 @@ export default function Chat() {
     recognition.onresult = (e: any) => {
       const transcript = e.results[0][0].transcript;
       setIsListening(false);
-      handleSendMessage(transcript); 
+      handleSendMessage(transcript);
     };
 
     recognition.onerror = () => setIsListening(false);

@@ -76,7 +76,7 @@ export async function GET(req: Request) {
     const { data, error } = await supabaseAdmin
         .from('chat_sessions')
         .select('*')
-        .eq('user_id', userEmail)
+        .eq('user_id', user_id)
         .order('updated_at', { ascending: false });
 
     if (error) {

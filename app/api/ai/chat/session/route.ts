@@ -5,41 +5,48 @@ import { supabaseAdmin } from '@/app/api/utils/supabaseAdmin';
 import { apiResponse } from '@/app/api/utils/apiResponse';
 
 export async function POST(req: Request) {
-    try {
-        const body = await req.json();
-        const { user_id, title } = body;
+  try {
+    const body = await req.json(); 
+    console.log("Incoming body:", body);
 
-        if (!user_id || !title) {
-            return NextResponse.json(apiResponse({
-                data: null,
-                error: 'Missing user_id or title',
-                message: 'Required fields are missing',
-                success: false,
-            }));
-        }
+    const { user_id, title } = body;
 
-        const { data, error } = await supabaseAdmin
-            .from('chat_sessions')
-            .insert([{ user_id, title }])
-            .select();
-
-        if (error) throw new Error(error.message);
-
-        return NextResponse.json(apiResponse({
-            data,
-            error: null,
-            message: 'Chat session created successfully',
-            success: true,
-        }));
-    } catch (err: unknown) {
-        return NextResponse.json(apiResponse({
-            data: null,            
-            error: (err instanceof Error ? err.message : 'Unknown error in session creation'),
-            message: 'Failed to create session',
-            success: false,
-        }));
+    if (!user_id || !title) {
+      return NextResponse.json(apiResponse({
+        success: false,
+        message: 'Required fields are missing',
+        error: 'user_id or title missing',
+        data: null,
+      }));
     }
+
+    const { data, error } = await supabaseAdmin
+      .from('chat_sessions')
+      .insert([{ user_id, title, preview: '' }])
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    console.log("DB inserted row:", data);
+
+    return NextResponse.json(apiResponse({
+      success: true,
+      message: 'Chat session created successfully',
+      data,
+      error: null,
+    }));
+  } catch (err: unknown) {
+    return NextResponse.json(apiResponse({
+      success: false,
+      message: 'Failed to create session',
+      error: err instanceof Error ? err.message : 'Unknown error',
+      data: null,
+    }));
+  }
 }
+
+
 
 export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
