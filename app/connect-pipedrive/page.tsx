@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useState, useRef, Suspense } from "react"; // Added Suspense
+import { useEffect, useState, useRef, Suspense } from "react"; 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Layout } from "../components/iris/Layout";
 import { useAuth } from "../contexts/AuthContext";
 import { Loader2, GitBranch, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
-// 1. Logic Component: Jahan searchParams aur auth logic hai
+
 function ConnectPipedriveContent() {
   const { user, loading: authLoading, loginWithPipedrive, refreshUser, isAuthenticated } = useAuth();
   const router = useRouter();
@@ -14,13 +14,13 @@ function ConnectPipedriveContent() {
   const [checking, setChecking] = useState(true);
   const hasVerified = useRef(false);
 
-  // Target path nikaalein ya default /pipelines par bhejien
+
   const returnTo = searchParams.get("returnTo") || "/pipelines";
 
   useEffect(() => {
     if (authLoading || !isAuthenticated || hasVerified.current) return;
 
-    // Agar context mein pehle se true hai, foran redirect
+    
     if (user?.pipedrive_connected) {
       router.replace(returnTo);
       return;
@@ -33,7 +33,7 @@ function ConnectPipedriveContent() {
         
         if (data.connected) {
           hasVerified.current = true;
-          // Context refresh karein (ye ab cookie aur DB dono sync kar raha hai)
+        
           const updated = await refreshUser();
           
           if (updated?.pipedrive_connected || data.connected) {
@@ -78,7 +78,7 @@ function ConnectPipedriveContent() {
   );
 }
 
-// 2. Default Export: Jo Suspense Boundary ke sath Content ko wrap karega
+
 export default function ConnectPipedrive() {
   return (
     <Layout>
