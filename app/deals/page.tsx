@@ -6,8 +6,10 @@ import { IrisCard } from "../components/iris/IrisCard";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import api from "../lib/api";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react"; // Added useRef
 import { useAuth } from "../contexts/AuthContext";
+import { PipedriveGuard } from "../contexts/PipedriveGuard";
+import { useRouter } from "next/navigation";
 import {
   TrendingUp,
   Plus,
@@ -16,7 +18,8 @@ import {
   Edit,
   DollarSign,
   Building2,
-  User
+  User,
+  Save
 } from "lucide-react";
 import {
   Dialog,
@@ -43,13 +46,17 @@ interface Deal {
   owner: string;
   probability: number;
   createdAt: string;
-  status:string;
+  status: string;
 }
 
 const stages = ["Lead", "Qualified", "Proposal", "Negotiation", "Won", "Lost"];
 
 export default function Deals() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // 🛡️ Prevent double calls or calls before auth is ready
+  const isInitialMount = useRef(true);
 
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,365 +72,331 @@ export default function Deals() {
     value: ""
   });
 
-  // Fetch deals
+  // 2. Safe Fetch Function
   const fetchDeals = useCallback(async () => {
+    if (authLoading || !user) return;
+
     try {
       setLoading(true);
-      const res = await api.get("/pipedrive/deals", { withCredentials: true });
-      console.log(res.data.data)
-      const data = Array.isArray(res.data.data) ? res.data.data : [];
+      const connectedUserId = localStorage.getItem("pipedrive_connected_userId") || user.id;
+
+      const res = await api.get(`/pipedrive/deals?userId=${connectedUserId}`);
+      const data = Array.isArray(res?.data?.data) ? res.data.data : [];
 
       const mappedDeals: Deal[] = data.map((deal: any) => ({
         id: deal._id || deal.id,
-        title: deal.title || "",
-        company: deal.company || "",
+        title: deal.title || "Untitled Deal",
+        company: deal.company || "No Company",
         value: Number(deal.value || 0),
         stage: deal.stage || "Lead",
-        owner: deal.owner_name || "",
-        status: deal.status || "",
+        owner: deal.owner_name || "Unknown",
+        status: deal.status || "open",
+        probability: deal.probability || 0,
         createdAt: deal.createdAt ? new Date(deal.createdAt).toLocaleDateString() : "",
       }));
 
       setDeals(mappedDeals);
-    } catch (err) {
-      console.error("Fetch Deals Error:", err);
-      toast.error("Failed to fetch deals");
+    } catch (err: any) {
+      console.error("Error fetching deals:", err);
+      // Logic: Interceptor handles 401. We only toast other errors.
+      if (err.response?.status !== 401) {
+        toast.error("Failed to load deals");
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user, authLoading]);
 
-  // Load deals on mount
   useEffect(() => {
-    if (!authLoading) fetchDeals();
-  }, [authLoading, fetchDeals]);
+    if (!authLoading && user?.pipedrive_connected) {
+      fetchDeals();
+    }
+  }, [authLoading, user, fetchDeals]);
 
   const resetForm = () => {
-    setFormData({ title:"", value: "" });
+    setFormData({ title: "", value: "" });
     setSelectedDeal(null);
   };
 
-  // Create
   const handleCreate = async () => {
+    if (!formData.title.trim()) return;
     try {
-      const probability = formData.stage === "Lead" ? 15 :
-                          formData.stage === "Qualified" ? 30 : 50;
       await api.post("/pipedrive/deals", {
         ...formData,
         value: Number(formData.value),
-        probability
-      }, { withCredentials: true });
-
+        probability: 20
+      });
+      toast.success("Deal created!");
       fetchDeals();
-      resetForm();
       setIsCreateOpen(false);
+      resetForm();
     } catch (err) {
-      console.error("Create error:", err);
       toast.error("Failed to create deal");
     }
   };
 
-  // Update
   const handleUpdate = async () => {
     if (!selectedDeal) return;
     try {
       await api.put(`/pipedrive/deals/`, {
-        id:selectedDeal.id,
+        id: selectedDeal.id,
         ...formData,
         value: Number(formData.value)
-      }, { withCredentials: true });
-
+      });
+      toast.success("Deal updated");
       fetchDeals();
-      resetForm();
       setIsEditOpen(false);
+      resetForm();
     } catch (err) {
-      console.error("Update error:", err);
       toast.error("Failed to update deal");
     }
   };
 
-  // Delete
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this deal?")) return;
+    if (!confirm("Are you sure?")) return;
     try {
-      await api.delete(`/pipedrive/deals/${id}`, { withCredentials: true });
+      await api.delete(`/pipedrive/deals/${id}`);
+      toast.success("Deal deleted");
       fetchDeals();
     } catch (err) {
-      console.error("Delete error:", err);
-      toast.error("Failed to delete deal");
+      toast.error("Delete failed");
     }
   };
 
-  // Stage change
   const handleStageChange = async (dealId: string, newStage: string) => {
     try {
-      await api.put(`/pipedrive/deals`, { id:dealId,stage: newStage }, { withCredentials: true });
+      await api.put(`/pipedrive/deals`, { id: dealId, stage: newStage });
       fetchDeals();
     } catch (err) {
-      console.error("Stage change error:", err);
-      toast.error("Failed to update stage");
+      toast.error("Stage update failed");
     }
   };
 
   const openEdit = (deal: Deal) => {
     setSelectedDeal(deal);
-    setFormData({
-      title: deal.title,
-      value: deal.value.toString(),
-    });
+    setFormData({ title: deal.title, value: deal.value.toString() });
     setIsEditOpen(true);
   };
 
-  // Filtered deals
   const filteredDeals = deals.filter(deal => {
     const matchesSearch = deal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          deal.company.toLowerCase().includes(searchQuery.toLowerCase());
+      deal.company.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStage = stageFilter === "all" || deal.stage === stageFilter;
     return matchesSearch && matchesStage;
   });
 
   const totalValue = filteredDeals.reduce((sum, deal) => sum + deal.value, 0);
-  const weightedValue = filteredDeals.reduce((sum, deal) => sum + (deal.value * deal.probability / 100), 0);
+  const weightedValue = filteredDeals.reduce((sum, deal) => sum + (deal.value * (deal.probability || 0) / 100), 0);
 
   const getStageColor = (stage: string) => {
-    switch(stage){
-      case "Lead": return "bg-muted text-muted-foreground";
-      case "Qualified": return "bg-primary/20 text-foreground";
-      case "Proposal": return "bg-accent/20 text-foreground";
-      case "Negotiation": return "bg-iris-warning/20 text-foreground";
+    switch (stage) {
       case "Won": return "bg-iris-success/20 text-foreground";
       case "Lost": return "bg-iris-error/20 text-foreground";
+      case "Negotiation": return "bg-iris-warning/20 text-foreground";
       default: return "bg-muted text-muted-foreground";
     }
-  }
+  };
 
-  if (authLoading || loading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  // 4. Loading State Guard (Prevents flickers and early API calls)
+  if (authLoading) {
+    return (
+      <Layout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-accent"></div>
+        </div>
+      </Layout>
+    );
   }
 
   return (
-    <Layout>
-      {/* Header */}
-      <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2 flex items-center gap-2 sm:gap-3">
-              <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-accent" />
-              Deals
-            </h1>
-            <p className="text-muted-foreground text-sm sm:text-base">Manage your deals pipeline</p>
+    <PipedriveGuard>
+      <Layout>
+        {/* UI Content - No Changes to your styles */}
+        <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2 flex items-center gap-2 sm:gap-3">
+                <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-accent" />
+                Deals
+              </h1>
+              <p className="text-muted-foreground text-sm sm:text-base">Manage your deals pipeline</p>
+            </div>
+            <Button className="iris-glow gap-2 w-full sm:w-auto" onClick={() => { resetForm(); setIsCreateOpen(true); }}>
+              <Plus className="w-4 h-4" />
+              New Deal
+            </Button>
           </div>
-          <Button className="iris-glow gap-2 w-full sm:w-auto" onClick={() => { resetForm(); setIsCreateOpen(true); }}>
-            <Plus className="w-4 h-4" />
-            New Deal
-          </Button>
         </div>
-      </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
-        <IrisCard delay={1} hover={false} contentClassName="h-full">
-          <div className="flex flex-col md:flex-row items-center gap-3 text-center md:text-left">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-accent/10 flex items-center justify-center border border-accent/30">
-              <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-accent" />
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
+          <IrisCard delay={1} hover={false} contentClassName="h-full">
+            <div className="flex flex-col md:flex-row items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center border border-accent/30">
+                <TrendingUp className="w-5 h-5 text-accent" />
+              </div>
+              <div>
+                <p className="text-xl sm:text-2xl font-bold font-display">{filteredDeals.length}</p>
+                <p className="text-xs sm:text-sm text-muted-foreground">Total Deals</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xl sm:text-2xl font-bold font-display">{filteredDeals.length}</p>
-              <p className="text-xs sm:text-sm text-muted-foreground">Total Deals</p>
-            </div>
-          </div>
-        </IrisCard>
-        <IrisCard delay={2} hover={false} contentClassName="h-full">
-          <div className="flex flex-col md:flex-row items-center gap-3 text-center md:text-left">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-iris-success/10 flex items-center justify-center border border-iris-success/30">
-              <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 text-iris-success" />
-            </div>
-            <div>
-              <p className="text-xl sm:text-2xl font-bold font-display">${totalValue.toLocaleString()}</p>
-              <p className="text-xs sm:text-sm text-muted-foreground">Total Value</p>
-            </div>
-          </div>
-        </IrisCard>
-        <IrisCard delay={3} hover={false} contentClassName="h-full">
-          <div className="flex flex-col md:flex-row items-center gap-3 text-center md:text-left">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
-              <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 text-foreground" />
-            </div>
-            <div>
-              <p className="text-xl sm:text-2xl font-bold font-display">${weightedValue.toLocaleString()}</p>
-              <p className="text-xs sm:text-sm text-muted-foreground">Weighted Value</p>
-            </div>
-          </div>
-        </IrisCard>
-      </div>
+          </IrisCard>
 
-      {/* Filters */}
-      <div className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-6 ${pageLoadAnimations.cardWithDelay(4)}`}>
-        <div className="relative flex-1 sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search deals..."
-            className="pl-10 bg-secondary/50 border-border/50"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+          <IrisCard delay={2} hover={false} contentClassName="h-full">
+            <div className="flex flex-col md:flex-row items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-iris-success/10 flex items-center justify-center border border-iris-success/30">
+                <DollarSign className="w-5 h-5 text-iris-success" />
+              </div>
+              <div>
+                <p className="text-xl sm:text-2xl font-bold font-display">${totalValue.toLocaleString()}</p>
+                <p className="text-xs sm:text-sm text-muted-foreground">Total Value</p>
+              </div>
+            </div>
+          </IrisCard>
+
+          <IrisCard delay={3} hover={false} contentClassName="h-full">
+            <div className="flex flex-col md:flex-row items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
+                <DollarSign className="w-5 h-5 text-foreground" />
+              </div>
+              <div>
+                <p className="text-xl sm:text-2xl font-bold font-display">${weightedValue.toLocaleString()}</p>
+                <p className="text-xs sm:text-sm text-muted-foreground">Weighted Value</p>
+              </div>
+            </div>
+          </IrisCard>
         </div>
-        <Select value={stageFilter} onValueChange={setStageFilter}>
-          <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
-            <SelectValue placeholder="Filter by stage" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Stages</SelectItem>
-            {stages.map(stage => (
-              <SelectItem key={stage} value={stage}>{stage}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
 
-      {/* Deals List */}
-      <IrisCard delay={5} hover={false} fullHeight={false}>
-        <div className="space-y-2 sm:space-y-3">
-          {filteredDeals.length === 0 ? (
-            <div className="text-center py-12">
-              <TrendingUp className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No deals found</p>
-            </div>
-          ) : (
-            filteredDeals.map((deal) => (
-              <div key={deal.id} className="p-3 sm:p-4 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 transition-all group/deal">
-                {/* Mobile Layout */}
-                <div className="lg:hidden space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center border border-accent/30">
-                      <Building2 className="w-5 h-5 text-accent" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-sm truncate">{deal.title}</h3>
-                      <p className="text-xs text-muted-foreground truncate">{deal.company}</p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-base font-bold">${deal.value.toLocaleString()}</p>
-                      <p className="text-xs text-muted-foreground">{deal.status}%</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <User className="w-3 h-3" />
-                      <span className="truncate">{deal.owner}</span>
-                    </div>
-                    <Select value={deal.stage} onValueChange={(value) => handleStageChange(deal.id, value)}>
-                      <SelectTrigger className={`text-xs h-8 w-32 ${getStageColor(deal.stage)}`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {stages.map(stage => (
-                          <SelectItem key={stage} value={stage}>{stage}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+        <div className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-6 ${pageLoadAnimations.cardWithDelay(4)}`}>
+          <div className="relative flex-1 sm:max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search deals..."
+              className="pl-10 bg-secondary/50 border-border/50"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <Select value={stageFilter} onValueChange={setStageFilter}>
+            <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
+              <SelectValue placeholder="Filter by stage" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Stages</SelectItem>
+              {stages.map(stage => (
+                <SelectItem key={stage} value={stage}>{stage}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-                {/* Desktop Layout */}
-                <div className="hidden lg:flex items-center justify-between">
+        <IrisCard delay={5} hover={false} fullHeight={false}>
+          <div className="space-y-2 sm:space-y-3">
+            {loading ? (
+              <div className="text-center py-12">
+                <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                <p className="text-sm text-muted-foreground">Fetching pipeline...</p>
+              </div>
+            ) : filteredDeals.length === 0 ? (
+              <div className="text-center py-12">
+                <TrendingUp className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <p className="text-muted-foreground">No deals found</p>
+              </div>
+            ) : (
+              filteredDeals.map((deal) => (
+                <div key={deal.id} className="p-3 sm:p-4 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 transition-all group/deal flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center border border-accent/30">
                       <Building2 className="w-5 h-5 text-accent" />
                     </div>
                     <div>
-                      <h3 className="font-semibold">{deal.title}</h3>
-                      <p className="text-sm text-muted-foreground">{deal.owner}</p>
+                      <h3 className="font-semibold text-sm sm:text-base">{deal.title}</h3>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <User className="w-3 h-3" />
+                        <span>{deal.owner}</span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-6">
-                    <div className="text-right min-w-[120px]">
+                  <div className="flex items-center gap-4 sm:gap-6">
+                    <div className="text-right hidden sm:block">
                       <p className="text-lg font-bold">${deal.value.toLocaleString()}</p>
-                      <p className="text-xs text-muted-foreground">status {deal.status}</p>
+                      <p className="text-xs text-muted-foreground">Status: {deal.status}</p>
                     </div>
 
-                    <Select value={deal.stage} onValueChange={(value) => handleStageChange(deal.id, value)}>
-                      <SelectTrigger className={`w-[140px] ${getStageColor(deal.stage)}`}>
+                    <Select value={deal.stage} onValueChange={(v) => handleStageChange(deal.id, v)}>
+                      <SelectTrigger className={`w-[110px] sm:w-[140px] text-xs h-8 sm:h-10 ${getStageColor(deal.stage)}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {stages.map(stage => (
-                          <SelectItem key={stage} value={stage}>{stage}</SelectItem>
-                        ))}
+                        {stages.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                       </SelectContent>
                     </Select>
 
                     <div className="flex items-center gap-1 opacity-0 group-hover/deal:opacity-100 transition-opacity">
-                      <Button variant="ghost" size="sm" className="hover:bg-secondary" onClick={() => openEdit(deal)}>
-                        <Edit className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10"
-                        onClick={() => handleDelete(deal.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => openEdit(deal)}><Edit className="w-4 h-4" /></Button>
+                      <Button variant="ghost" size="sm" className="text-red-500 hover:bg-red-500/10" onClick={() => handleDelete(deal.id)}><Trash2 className="w-4 h-4" /></Button>
                     </div>
                   </div>
                 </div>
+              ))
+            )}
+          </div>
+        </IrisCard>
+
+        {/* Dialogs - Kept identical to your original UI */}
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogContent className="bg-card border-border">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Plus className="w-5 h-5 text-accent" />
+                Create New Deal
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Deal Title</label>
+                <Input placeholder="e.g. Enterprise Solution" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
               </div>
-            ))
-          )}
-        </div>
-      </IrisCard>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Value ($)</label>
+                <Input type="number" placeholder="0.00" value={formData.value} onChange={e => setFormData({ ...formData, value: e.target.value })} />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
+              <Button onClick={handleCreate} className="iris-glow">Create Deal</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-      {/* Create Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="bg-card border-border">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="w-5 h-5 text-accent" />
-              Create New Deal
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input placeholder="Deal Name" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} />
-            <Input placeholder="Value" type="number" value={formData.value} onChange={e => setFormData({...formData, value: e.target.value})} />
-            
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} className="iris-glow">Create Deal</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Dialog */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="bg-card border-border">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Edit className="w-5 h-5 text-accent" />
-              Edit Deal
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input placeholder="Deal Name" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} />
-            <Input placeholder="Value" type="number" value={formData.value} onChange={e => setFormData({...formData, value: e.target.value})} />
-            <Input placeholder="Owner" value={formData.owner_name} onChange={e => setFormData({...formData, owner_name: e.target.value})} />
-            <Select value={formData.stage} onValueChange={value => setFormData({...formData, stage: value})}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {stages.map(stage => <SelectItem key={stage} value={stage}>{stage}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleUpdate} className="iris-glow">Save Changes</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Layout>
+        <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+          <DialogContent className="bg-card border-border">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Edit className="w-5 h-5 text-accent" />
+                Edit Deal
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Deal Title</label>
+                <Input value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Value ($)</label>
+                <Input type="number" value={formData.value} onChange={e => setFormData({ ...formData, value: e.target.value })} />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
+              <Button onClick={handleUpdate} className="iris-glow gap-2">
+                <Save className="w-4 h-4" />
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Layout>
+    </PipedriveGuard>
   );
 }

@@ -41,8 +41,8 @@ interface CalendarEvent {
   id: string;                       // event.id from Google Calendar
   summary: string;                  // event.summary (title of the event)
   description?: string;             // event.description (optional)
-  start: string;                    // event.start.dateTime or event.start.date for all-day events
-  end?: string;                     // event.end.dateTime or event.end.date
+  start: { dateTime?: string; date?: string };    // event.start.dateTime or event.start.date for all-day events
+  end?: { dateTime?: string; date?: string };     // event.end.dateTime or event.end.date
   location?: string;                // event.location (optional)
   attendees?: { email: string }[]; // event.attendees (optional)
   colorId?: string;                 // event.colorId (optional)
@@ -147,8 +147,18 @@ export default function GoogleCalendar() {
 
   const getEventsForDate = (date: Date) => {
     const dateStr = date.toISOString().split('T')[0];
-    return events.filter(event => event.date === dateStr);
+    console.log("the evnets array is", events)
+    return events.filter(event => {
+      const start = event.start?.dateTime || event.start?.date;
+      if (!start) return false; // skip events with no start
+      const startDate = new Date(start);
+      if (isNaN(startDate.getTime())) return false; // invalid date
+      return startDate.toISOString().split('T')[0] === dateStr;
+    });
   };
+
+
+
 
   const handleCreate = async () => {
     if (!formData.title || !formData.date) {
@@ -156,30 +166,36 @@ export default function GoogleCalendar() {
       return;
     }
 
-    if (formData.startTime >= formData.endTime) {
-      toast.warning("End time must be after start time");
-      return;
-    }
-
     try {
-      const newEventData = {
-        ...formData,
+      const payload = {
+        summary: formData.title,
+        description: formData.description,
+        location: formData.location,
+        start: {
+          dateTime: `${formData.date}T${formData.startTime}:00`
+        },
+        end: {
+          dateTime: `${formData.date}T${formData.endTime}:00`
+        },
         attendees: formData.attendees
-          ? formData.attendees.split(",").map(a => a.trim())
+          ? formData.attendees.split(",").map(email => ({ email }))
           : [],
+        colorId: formData.color
       };
 
-      const response = await api.post("/google/calendar/create", newEventData);
+      const res = await api.post("/google/calendar/create", payload);
 
-      setEvents([...events, { ...response.data, id: response.data._id }]);
+      setEvents(prev => [...prev, res.data]);
       setIsCreateOpen(false);
       resetForm();
 
       toast.success("Event created successfully 🎉");
-    } catch (error) {
+    } catch (err) {
+      console.error(err);
       toast.error("Failed to create event");
     }
   };
+
 
   const handleUpdate = async () => {
     if (!selectedEvent) return;
@@ -237,18 +253,24 @@ export default function GoogleCalendar() {
 
   const openEdit = (event: CalendarEvent) => {
     setSelectedEvent(event);
+
+    const start = event.start.dateTime || event.start.date;
+    const end = event.end?.dateTime || event.end?.date;
+
     setFormData({
-      title: event.title,
-      description: event.description,
-      date: event.date,
-      startTime: event.startTime,
-      endTime: event.endTime,
+      title: event.summary,
+      description: event.description || "",
+      date: start.split("T")[0],
+      startTime: start.split("T")[1]?.slice(0, 5) || "",
+      endTime: end?.split("T")[1]?.slice(0, 5) || "",
       location: event.location || "",
-      attendees: event.attendees?.join(', ') || "",
-      color: event.color
+      attendees: event.attendees?.map(a => a.email).join(", ") || "",
+      color: event.colorId || "primary"
     });
+
     setIsEditOpen(true);
   };
+
 
   const resetForm = () => {
     setFormData({ title: "", description: "", date: "", startTime: "", endTime: "", location: "", attendees: "", color: "primary" });
@@ -314,11 +336,11 @@ export default function GoogleCalendar() {
           <p className="text-muted-foreground">Manage your schedule and events</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" className="gap-2" onClick={() => setIsAvailabilityOpen(true)}>
+          <Button variant="outline" className="gap-2 hover:cursor-pointer" onClick={() => setIsAvailabilityOpen(true)}>
             <Search className="w-4 h-4" />
             Check Availability
           </Button>
-          <Button className="iris-glow gap-2" onClick={() => openCreate()}>
+          <Button className="iris-glow gap-2 hover:cursor-pointer" onClick={() => openCreate()}>
             <Plus className="w-4 h-4" />
             New Event
           </Button>
@@ -329,18 +351,19 @@ export default function GoogleCalendar() {
       <IrisCard className="mb-4 sm:mb-6" delay={1} hover={false} contentClassName="h-full" fullHeight={false}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Button variant="outline" size="sm" onClick={() => viewMode === "week" ? navigateWeek(-1) : navigateMonth(-1)}>
+            <Button className=" hover:cursor-pointer" variant="outline" size="sm" onClick={() => viewMode === "week" ? navigateWeek(-1) : navigateMonth(-1)}>
               <ChevronLeft className="w-4 h-4" />
             </Button>
             <h2 className="font-display text-xl font-bold">
               {months[currentDate.getMonth()]} {currentDate.getFullYear()}
             </h2>
-            <Button variant="outline" size="sm" onClick={() => viewMode === "week" ? navigateWeek(1) : navigateMonth(1)}>
+            <Button className=" hover:cursor-pointer" variant="outline" size="sm" onClick={() => viewMode === "week" ? navigateWeek(1) : navigateMonth(1)}>
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
           <div className="flex items-center gap-2">
             <Button
+              className=" hover:cursor-pointer"
               variant={viewMode === "week" ? "default" : "outline"}
               size="sm"
               onClick={() => setViewMode("week")}
@@ -348,6 +371,7 @@ export default function GoogleCalendar() {
               Week
             </Button>
             <Button
+              className=" hover:cursor-pointer"
               variant={viewMode === "month" ? "default" : "outline"}
               size="sm"
               onClick={() => setViewMode("month")}
@@ -390,7 +414,7 @@ export default function GoogleCalendar() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full h-6 text-xs opacity-0 hover:opacity-100"
+                      className="w-full h-6 text-xs opacity-0 hover:opacity-100 hover:cursor-pointer"
                       onClick={() => openCreate(day)}
                     >
                       <Plus className="w-3 h-3" />
@@ -459,9 +483,15 @@ export default function GoogleCalendar() {
           {events.slice(0, 5).map((event, i) => {
             const { className, style } = pageLoadAnimations.gridItem(i, 0.15, 0.05);
 
-            // Convert ISO date strings to display formats
-            const startDate = new Date(event.start.dateTime || event.start.date);
-            const endDate = new Date(event.end?.dateTime || event.end?.date);
+            // Safe date handling with optional chaining and fallback
+            const startStr = event.start?.dateTime ?? event.start?.date;
+            const endStr = event.end?.dateTime ?? event.end?.date;
+
+            // Skip event if no valid start or end date
+            if (!startStr || !endStr) return null;
+
+            const startDate = new Date(startStr);
+            const endDate = new Date(endStr);
 
             const startTime = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             const endTime = endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -499,6 +529,7 @@ export default function GoogleCalendar() {
               </IrisCard>
             );
           })}
+
         </div>
       </div>
 
@@ -598,8 +629,8 @@ export default function GoogleCalendar() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} className="iris-glow">Create Event</Button>
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
+            <Button cla onClick={handleCreate} className="iris-glow hover:cursor-pointer">Create Event</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -624,6 +655,7 @@ export default function GoogleCalendar() {
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <Button
+                  className=" hover:cursor-pointer"
                   variant="outline"
                   size="sm"
                   onClick={() => setAvailabilityMonth(new Date(availabilityMonth.getFullYear(), availabilityMonth.getMonth() - 1, 1))}
@@ -664,6 +696,7 @@ export default function GoogleCalendar() {
                 </Select>
 
                 <Button
+                  className=" hover:cursor-pointer"
                   variant="outline"
                   size="sm"
                   onClick={() => setAvailabilityMonth(new Date(availabilityMonth.getFullYear(), availabilityMonth.getMonth() + 1, 1))}
@@ -695,7 +728,7 @@ export default function GoogleCalendar() {
                     <button
                       key={i}
                       onClick={() => setAvailabilityDate(dateStr)}
-                      className={`h-10 rounded-lg text-sm font-medium transition-all ${isSelected
+                      className={`h-10 rounded-lg text-sm font-medium transition-all hover:cursor-pointer ${isSelected
                         ? 'bg-primary text-primary-foreground'
                         : isToday
                           ? 'bg-primary/20 text-primary border border-primary'
@@ -751,7 +784,7 @@ export default function GoogleCalendar() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => {
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => {
               setIsAvailabilityOpen(false);
               setAvailabilityDate("");
               setAvailabilityMonth(new Date());
@@ -853,14 +886,14 @@ export default function GoogleCalendar() {
           <DialogFooter>
             <Button
               variant="outline"
-              className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 mr-auto"
+              className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 mr-auto hover:cursor-pointer"
               onClick={() => selectedEvent && handleDelete(selectedEvent.id)}
             >
               <Trash2 className="w-4 h-4 mr-2" />
               Delete
             </Button>
-            <Button variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleUpdate} className="iris-glow gap-2">
+            <Button className="hover:cursor-pointer" variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
+            <Button onClick={handleUpdate} className="iris-glow gap-2 hover:cursor-pointer">
               <Save className="w-4 h-4" />
               Save Changes
             </Button>

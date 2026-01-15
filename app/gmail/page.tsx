@@ -5,6 +5,7 @@ import { IrisCard } from "../components/iris/IrisCard";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useEffect } from "react";
+import PageLoader from "../components/PageLoader";
 import {
   Mail,
   Star,
@@ -47,6 +48,7 @@ export default function Gmail() {
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [composeData, setComposeData] = useState({ to: "", subject: "", body: "" });
   const [loadingEmail, setLoadingEmail] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchEmails = async () => {
@@ -68,22 +70,25 @@ export default function Gmail() {
         setEmails(data.data);
       } catch (error) {
         console.error("Failed to load emails", error);
+      } finally {
+        setLoading(false);
       }
     };
     fetchEmails();
   }, []);
 
-  const filteredEmails = emails.filter(email =>
-    email.from.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    email.subject.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredEmails = (emails || []).filter(email => {
+    const from = email?.from?.toLowerCase() || "";
+    const subject = email?.subject?.toLowerCase() || "";
+    const query = searchQuery.toLowerCase();
+
+    return from.includes(query) || subject.includes(query);
+  });
 
   const handleEmailClick = async (email: Email) => {
-    // 1️⃣ Instantly show selected email (fast UI)
     setSelectedEmail(email);
     setLoadingEmail(true);
 
-    // 2️⃣ Optimistic unread update
     if (email.unread) {
       setEmails(prev =>
         prev.map(e =>
@@ -93,8 +98,7 @@ export default function Gmail() {
     }
 
     try {
-      // 3️⃣ Fetch FULL email details (body etc.)
-      const id= email.id;
+      const id = email.id;
       const detailRes = await fetch(`/api/google/gmail/${id}`);
       if (!detailRes.ok) {
         throw new Error("Failed to load email details");
@@ -102,10 +106,8 @@ export default function Gmail() {
 
       const fullEmail: Email = await detailRes.json();
 
-      // 4️⃣ Update right panel with full body
       setSelectedEmail(fullEmail);
 
-      // 5️⃣ Sync unread to backend
       if (email.unread) {
         await fetch(`/api/emails/${email.id}`, {
           method: "PATCH",
@@ -117,7 +119,7 @@ export default function Gmail() {
     } catch (err) {
       console.error("Email open failed", err);
 
-      // 6️⃣ Rollback unread
+
       if (email.unread) {
         setEmails(prev =>
           prev.map(e =>
@@ -150,22 +152,6 @@ export default function Gmail() {
 
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchEmails = async () => {
-    setIsLoading(true);
-    try {
-      const response = await fetch('/api/emails');
-      const data = await response.json();
-      setEmails(data);
-    } catch (error) {
-      toast.error("Failed to sync inbox");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchEmails();
-  }, []);
 
   // 1. Sending Email to Server
   const handleSendEmail = async () => {
@@ -223,6 +209,7 @@ export default function Gmail() {
 
   return (
     <Layout>
+      <PageLoader isVisible={loading} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 animate-fade-in">
         <div>
@@ -232,7 +219,7 @@ export default function Gmail() {
           </h1>
           <p className="text-muted-foreground">{unreadCount} unread messages</p>
         </div>
-        <Button className="iris-glow gap-2 btn-animated" onClick={() => setIsComposeOpen(true)}>
+        <Button className="iris-glow gap-2 btn-animated hover:cursor-pointer" onClick={() => setIsComposeOpen(true)}>
           <Plus className="w-4 h-4" />
           Compose
         </Button>
@@ -242,134 +229,235 @@ export default function Gmail() {
       <div className="mb-4 sm:mb-6 animate-fade-in" style={{ animationDelay: "0.1s" }}>
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search emails..."
-            className="pl-10 bg-secondary/50 border-border/50"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+<Input
+  id="gmail-search-input" // Unique ID di
+  name="gmail-search"     // Name diya
+  autoComplete="off"      // Auto-fill band kiya
+  placeholder="Search emails..."
+  className="pl-10 bg-secondary/50 border-border/50"
+  value={searchQuery}
+  onChange={(e) => setSearchQuery(e.target.value)}
+/>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Email List */}
+        {/* Email List Column */}
         <div className="lg:col-span-1">
           <IrisCard
-            title={<h2 className="font-display text-xs sm:text-sm font-semibold uppercase tracking-wider mb-4">Inbox</h2>}
+            title={
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-display text-xs sm:text-sm font-semibold uppercase tracking-widest text-accent">
+                  Incoming Transmissions
+                </h2>
+                <span className="text-[10px] bg-accent/10 text-accent px-2 py-0.5 rounded-full border border-accent/20">
+                  {filteredEmails.length}
+                </span>
+              </div>
+            }
             delay={2}
-            className="h-full"
+            className="h-full flex flex-col border-accent/10"
             hover={false}
           >
-            <div className="space-y-1">
-              {filteredEmails.map((email) => (
-                <div
-                  key={email.id}
-                  className={`p-3 rounded-lg cursor-pointer transition-all duration-200 hover:bg-secondary/50 ${selectedEmail?.id === email.id ? 'bg-secondary/70' : ''
-                    } ${email.unread ? 'border-l-2 border-primary' : ''}`}
-                  onClick={() => handleEmailClick(email)}
-                >
-                  <div className="flex items-start justify-between mb-1">
-                    <span className={`text-sm truncate flex-1 ${email.unread ? 'font-semibold' : ''}`}>
-                      {email.from}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={(e) => handleStarToggle(email, e)}
-                        className="hover:scale-110 transition-transform"
-                      >
-                        <Star className={`w-3 h-3 ${email.starred ? 'fill-iris-warning text-iris-warning' : 'text-muted-foreground'}`} />
-                      </button>
-                      <span className="text-xs text-muted-foreground ml-1">{email.time}</span>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground truncate">{email.subject}</p>
-                </div>
-              ))}
-            </div>
+            {/* Scrollable Container */}
+            <div
+              className="space-y-3 overflow-y-auto pr-2 custom-scrollbar iris-scrollbar"
+              style={{ height: 'calc(100vh - 320px)', minHeight: '450px' }}
+            >
+              {filteredEmails.length > 0 ? (
+                filteredEmails.map((email) => (
+                  <div
+                    key={email.id}
+                    className={`group relative p-4 rounded-xl cursor-pointer transition-all duration-300 border
+              ${selectedEmail?.id === email.id
+                        ? 'bg-accent/10 border-accent/40 shadow-[0_0_15px_rgba(168,85,247,0.1)]'
+                        : 'bg-secondary/20 border-border/40 hover:border-accent/30 hover:bg-secondary/40'
+                      } overflow-hidden`}
+                    onClick={() => handleEmailClick(email)}
+                  >
+                    {/* Active Neon Indicator */}
+                    {selectedEmail?.id === email.id && (
+                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent shadow-[0_0_10px_#a855f7]" />
+                    )}
 
-            {filteredEmails.length === 0 && (
-              <div className="text-center py-8">
-                <Mail className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground">No emails found</p>
-              </div>
-            )}
+                    {/* Top Row: Sender & Time */}
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        {/* Avatar with Glow */}
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all
+                        ${email.unread
+                            ? 'bg-accent/20 border-accent text-accent shadow-[0_0_10px_rgba(168,85,247,0.3)]'
+                            : 'bg-muted/50 border-border text-muted-foreground'}`}>
+                          {email.from ? email.from[0].toUpperCase() : "U"}
+                        </div>
+                        <div className="flex flex-col">
+                          <span className={`text-xs truncate max-w-[100px] transition-colors ${email.unread ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>
+                            {email.from.split('<')[0].trim()}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-[9px] font-mono text-muted-foreground/60">
+                          {email.time}
+                        </span>
+                        <button
+                          onClick={(e) => handleStarToggle(email, e)}
+                          className="hover:scale-125 transition-transform hover:cursor-pointer"
+                        >
+                          <Star className={`w-3 h-3 ${email.starred ? 'fill-iris-warning text-iris-warning' : 'text-muted-foreground/30'}`} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Subject & Preview */}
+                    <div className="pl-10">
+                      <h4 className={`text-sm mb-1 truncate tracking-tight ${email.unread ? 'text-accent font-semibold' : 'text-foreground/90'}`}>
+                        {email.subject || "(No Subject)"}
+                      </h4>
+                      <p className="text-xs text-muted-foreground/60 line-clamp-1 italic font-light">
+                        {email.body ? email.body.substring(0, 50).replace(/<[^>]*>?/gm, '') : "No preview available..."}
+                      </p>
+                    </div>
+
+                    {/* Glass Hover Overlay */}
+                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-gradient-to-r from-accent/5 via-transparent to-transparent pointer-events-none transition-opacity duration-500" />
+                  </div>
+                ))
+              ) : (
+                /* Empty State */
+                <div className="flex flex-col items-center justify-center py-20 opacity-40">
+                  <div className="relative mb-4">
+                    <Mail className="w-12 h-12 text-muted-foreground" />
+                    <div className="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full animate-ping" />
+                  </div>
+                  <p className="font-display text-xs tracking-widest uppercase">No Data Found</p>
+                </div>
+              )}
+            </div>
           </IrisCard>
         </div>
 
         {/* Email Content */}
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 h-full">
           <IrisCard
             delay={3}
-            className="h-full"
+            className="h-[calc(100vh-220px)] flex flex-col overflow-hidden border-accent/10 relative p-3"
             hover={false}
           >
+            {loadingEmail && (
+              <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-background/80 backdrop-blur-md transition-all duration-500">
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full border-2 border-accent/20 border-t-accent animate-spin" />
+                  <div className="absolute inset-0 w-16 h-16 rounded-full bg-accent/20 blur-xl animate-pulse" />
+                </div>
+                <p className="mt-6 text-xs font-display text-accent tracking-[0.3em] animate-pulse">
+                  DECRYPTING TRANSMISSION...
+                </p>
+              </div>
+            )}
+
             {selectedEmail ? (
-              <div>
-                <div className="flex items-start justify-between mb-3 sm:mb-4 pb-4 border-b border-border/50">
-                  <div className="flex-1">
-                    <h2 className="font-display text-xl font-bold mb-2 wrap-break-word">{selectedEmail.subject}</h2>
-                    <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                      <span className="font-medium text-foreground">{selectedEmail.from}</span>
-                      <span>to</span>
-                      <span>{selectedEmail.to}</span>
-                      <span className="ml-auto">{selectedEmail.time}</span>
+              <div className="flex flex-col h-full animate-fade-in">
+                {/* 1. FIXED HEADER - Subject and Info */}
+                <div className="shrink-0 pb-6 border-b border-border/40">
+                  <div className="flex items-start justify-between mb-4">
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-gradient leading-tight pr-6">
+                      {selectedEmail.subject || "(No Subject)"}
+                    </h2>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="hover:bg-accent/10 hover:text-accent shrink-0 rounded-full hover:cursor-pointer"
+                      onClick={() => setSelectedEmail(null)}
+                    >
+                      <X className="w-5 h-5" />
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-accent/10 border border-accent/20 flex items-center justify-center font-bold text-accent">
+                      {selectedEmail.from ? selectedEmail.from[0].toUpperCase() : "U"}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-foreground truncate">
+                          {selectedEmail.from}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {selectedEmail.time}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        to: <span className="text-accent/80">{selectedEmail.to}</span>
+                      </p>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedEmail(null)}
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
                 </div>
 
-                <div className="mb-4 sm:mb-6 text-sm leading-relaxed break-words whitespace-pre-wrap overflow-hidden">
-                  {selectedEmail.body}
+                {/* 2. SCROLLABLE BODY - Custom Scrollbar here */}
+                <div className="flex-1 overflow-y-auto my-6 pr-4 custom-scrollbar iris-scrollbar">
+                  <div className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap font-light text-foreground/90 selection:bg-accent/30">
+                    {selectedEmail.body}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-border/50">
+                {/* 3. FIXED FOOTER - Action Buttons */}
+                <div className="shrink-0 pt-6 border-t border-border/40 flex flex-wrap items-center gap-3">
                   <Button
                     variant="outline"
                     size="sm"
-                    className="gap-2 btn-animated"
+                    className="gap-2 border-accent/20 hover:border-accent/50 hover:bg-accent/5 transition-all  hover:cursor-pointer"
                     onClick={() => handleReply(selectedEmail)}
                   >
-                    <Reply className="w-4 h-4" />
+                    <Reply className="w-4 h-4 text-accent" />
                     Reply
                   </Button>
+
                   <Button
                     variant="outline"
                     size="sm"
-                    className="gap-2 btn-animated"
+                    className="gap-2 border-border/50 hover:border-accent/30 hover:cursor-pointer"
                   >
                     <Forward className="w-4 h-4" />
                     Forward
                   </Button>
+
+                  <div className="flex-1" />
+
                   <Button
                     variant="outline"
                     size="sm"
-                    className="gap-2 btn-animated text-iris-warning"
+                    className="gap-2 border-border/50 hover:bg-iris-warning/10 hover:text-iris-warning transition-colors hover:cursor-pointer"
                     onClick={() => handleArchive(selectedEmail)}
                   >
                     <Archive className="w-4 h-4" />
-                    Archive
                   </Button>
+
                   <Button
                     variant="outline"
                     size="sm"
-                    className="gap-2 btn-animated !text-red-500 hover:!text-red-500"
+                    className="gap-2 border-red-500/20 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 hover:border-red-500/50 transition-all"
                     onClick={() => handleDelete(selectedEmail.id)}
                   >
                     <Trash2 className="w-4 h-4" />
-                    Delete
                   </Button>
                 </div>
               </div>
             ) : (
-              <div className="text-center py-20">
-                <Mail className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground">Select an email to read</p>
+              /* Empty State - Selection Prompt */
+              <div className="flex flex-col items-center justify-center h-full text-center">
+                <div className="relative mb-6">
+                  <div className="absolute inset-0 bg-accent/20 blur-3xl rounded-full animate-pulse" />
+                  <Mail className="w-20 h-20 text-muted-foreground/20 relative z-10" />
+                </div>
+                <h3 className="font-display text-sm tracking-[0.3em] uppercase text-muted-foreground/40">
+                  Waiting for Transmission
+                </h3>
+                <p className="text-[10px] text-muted-foreground/30 mt-2 font-mono">
+                  Select an entry from the list to begin decryption
+                </p>
               </div>
             )}
           </IrisCard>

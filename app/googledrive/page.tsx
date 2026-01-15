@@ -59,6 +59,9 @@ export default function GoogleDrive() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [storageStats, setStorageStats] = useState({ used: 0, total: 15 });
+  const [isUploading, setIsUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
 
   // Fetch Files Function
   const fetchFiles = async (parentId: string | null = null) => {
@@ -135,56 +138,91 @@ export default function GoogleDrive() {
 
   const handleCreateFolder = async () => {
     if (!newFolderName.trim()) return;
+
+    setIsCreating(true);
     try {
       const { data } = await api.post('/google/drive/create-folder', {
         name: newFolderName,
         parentId: currentFolder?.id || null
       });
-      setFiles(prev => [data, ...prev]);
+
+      const createdItem = data.data || data;
+
+      const newFolderObj: DriveFile = {
+        id: createdItem.id,
+        name: createdItem.name || newFolderName,
+        type: "folder",
+        size: "—",
+        modified: "Just now",
+        shared: false
+      };
+
+      // Naya folder list ke shuru mein add karein
+      setFiles(prev => [newFolderObj, ...prev]);
+
       setIsNewFolderOpen(false);
       setNewFolderName("");
       toast.success("Folder created");
     } catch (err) {
+      console.error("Folder creation error:", err);
       toast.error("Could not create folder");
+    } finally {
+      setIsCreating(false);
     }
   };
 
   const handleUpload = async () => {
     if (selectedFiles.length === 0) return;
 
+    setIsUploading(true);
+
     const formData = new FormData();
     selectedFiles.forEach(file => formData.append("files", file));
     if (currentFolder) formData.append("parentId", currentFolder.id);
 
     try {
-      const { data } = await api.post("/google/drive/upload", formData, {
+      const res = await api.post("/google/drive/upload", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
+      const responseData = res.data?.data || res.data;
 
-      const uploadedFiles = Array.isArray(data?.files)
-        ? data.files
-        : Array.isArray(data?.data?.files)
-          ? data.data.files
-          : [];
+      let uploadedFiles = [];
+      if (Array.isArray(responseData.files)) {
+        uploadedFiles = responseData.files;
+      } else if (responseData.file) {
+        uploadedFiles = [responseData.file];
+      } else if (Array.isArray(responseData)) {
+        uploadedFiles = responseData;
+      }
 
-      setFiles(prev => [...uploadedFiles, ...prev]);
+      if (uploadedFiles.length > 0) {
+        setFiles(prev => [...uploadedFiles, ...prev]);
+      } else {
+        fetchFiles(currentFolder?.id || null);
+      }
 
       setIsUploadOpen(false);
       setSelectedFiles([]);
       toast.success("Upload complete");
     } catch (err) {
+      console.error("Upload Error:", err);
       toast.error("Upload failed");
+    } finally {
+      setIsUploading(false);
     }
   };
 
 
   const handleDelete = async (file: DriveFile) => {
+    setDeletingId(file.id);
     try {
       await api.delete(`/google/drive/delete/${file.id}`);
       setFiles(prev => prev.filter(f => f.id !== file.id));
       toast.success("Deleted successfully");
     } catch (err) {
       toast.error("Delete failed");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -208,7 +246,7 @@ export default function GoogleDrive() {
             </h1>
             <p className="text-muted-foreground text-sm sm:text-base">Manage your files and folders</p>
           </div>
-          <Button className="iris-glow gap-2 btn-animated w-full sm:w-auto" onClick={() => setIsUploadOpen(true)}>
+          <Button className="iris-glow gap-2 btn-animated w-full sm:w-auto hover:cursor-pointer" onClick={() => setIsUploadOpen(true)}>
             <Upload className="w-4 h-4" />
             Upload
           </Button>
@@ -256,14 +294,14 @@ export default function GoogleDrive() {
           </div>
           <div className="flex items-center gap-2">
             <div className="border border-border/50 rounded-lg p-1 bg-secondary/30 flex">
-              <Button variant={viewMode === "list" ? "secondary" : "ghost"} size="sm" onClick={() => setViewMode("list")}>
+              <Button className="hover:cursor-pointer" variant={viewMode === "list" ? "secondary" : "ghost"} size="sm" onClick={() => setViewMode("list")}>
                 <List className="w-4 h-4" />
               </Button>
-              <Button variant={viewMode === "grid" ? "secondary" : "ghost"} size="sm" onClick={() => setViewMode("grid")}>
+              <Button className="hover:cursor-pointer" variant={viewMode === "grid" ? "secondary" : "ghost"} size="sm" onClick={() => setViewMode("grid")}>
                 <Grid className="w-4 h-4" />
               </Button>
             </div>
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => setIsNewFolderOpen(true)}>
+            <Button variant="outline" size="sm" className="gap-2 hover:cursor-pointer" onClick={() => setIsNewFolderOpen(true)}>
               <Plus className="w-4 h-4" /> New Folder
             </Button>
           </div>
@@ -308,8 +346,10 @@ export default function GoogleDrive() {
                       <td className="px-6 py-4 text-sm text-muted-foreground hidden sm:table-cell">{file.modified}</td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="sm" onClick={() => handleDelete(file)} className="text-red-500 hover:bg-red-500/10 h-8 w-8 p-0">
-                            <Trash2 className="w-4 h-4" />
+                          <Button variant="ghost" size="sm" onClick={() => handleDelete(file)} className="text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 hover:cursor-pointer">
+                            {deletingId === file.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" /> // Spinner yahan dikhega
+                            ) : (<Trash2 className="w-4 h-4" />)}
                           </Button>
                         </div>
                       </td>
@@ -353,8 +393,17 @@ export default function GoogleDrive() {
             onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsNewFolderOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateFolder}>Create</Button>
+            <Button className="hover:cursor-pointer" variant="outline" onClick={() => setIsNewFolderOpen(false)}>Cancel</Button>
+            <Button className="hover:cursor-pointer" onClick={handleCreateFolder}>
+              {isCreating ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                "Create"
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -386,8 +435,21 @@ export default function GoogleDrive() {
             </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsUploadOpen(false)}>Cancel</Button>
-            <Button disabled={selectedFiles.length === 0} onClick={handleUpload}>Upload Now</Button>
+            <Button className="hover:cursor-pointer" variant="outline" onClick={() => setIsUploadOpen(false)}>Cancel</Button>
+            <Button
+              className="hover:cursor-pointer min-w-[120px]"
+              disabled={selectedFiles.length === 0 || isUploading}
+              onClick={handleUpload}
+            >
+              {isUploading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Uploading...
+                </>
+              ) : (
+                "Upload Now"
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

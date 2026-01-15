@@ -40,44 +40,60 @@ function SettingsSectionWithReveal({ children, index }: { children: React.ReactN
 }
 
 export default function Settings() {
-  const { user, logout } = useAuth(); // Sidebar wala user data yahan se liya
+  const { user, logout, loginWithPipedrive } = useAuth();
+
+  // States
   const [agentName, setAgentName] = useState("");
   const [userName, setUserName] = useState("");
   const [email, setEmail] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [connectedAccounts, setConnectedAccounts] = useState<any[]>([]);
   const [notificationsPrefs, setNotificationsPrefs] = useState<any[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const connectedAccounts = [
+    {
+      name: "Google Account",
+      email: user?.email,
+      connected: true,
+      color: "text-blue-500"
+    },
+    ...(user?.pipedrive_connected ? [{
+      name: "Pipedrive CRM",
+      email: "Connected via OAuth",
+      connected: true,
+      color: "text-orange-500"
+    }] : [])
+  ];
+
+useEffect(() => {
     const fetchSettings = async () => {
       try {
         const res = await api.get("/profilesetting");
         const data = res.data;
+        console.log(data)
 
         setUserName(data.name || user?.name || "");
         setEmail(data.email || user?.email || "");
-        setAgentName(data.agentName || "");
-        
-        // Priority: 1. API Custom Avatar -> 2. Sidebar/Google Picture -> 3. Null
-        const profileImage = data.avatarUrl || data.picture || user?.picture || null;
-        setAvatar(profileImage);
-        
-        setConnectedAccounts(data.connectedAccounts || []);
-        setNotificationsPrefs(data.notificationsPrefs || []);
+        setAgentName(data.agent_name || "");
+        setAvatar(data.avatarUrl || user?.picture || null);
+
+        if (data.notificationsPrefs && data.notificationsPrefs.length > 0) {
+          setNotificationsPrefs(data.notificationsPrefs);
+        } else {
+          setNotificationsPrefs([
+            { label: "Email Notifications", description: "Receive updates via email", enabled: true },
+            { label: "Push Notifications", description: "Receive alerts on your device", enabled: false }
+          ]);
+        }
       } catch (err) {
         console.error("Error fetching settings:", err);
-        // Fallback agar API fail ho jaye
-        if (user) {
-          setUserName(user.name || "");
-          setEmail(user.email || "");
-          setAvatar(user.picture || null);
-        }
       }
     };
 
-    fetchSettings();
-  }, [user]); // user change hone par update hoga
+    if (user) fetchSettings();
+  }, [user]);
 
   const saveProfile = async () => {
     try {
@@ -109,17 +125,19 @@ export default function Settings() {
   };
 
   const toggleNotification = async (label: string, value: boolean) => {
+    setNotificationsPrefs(prev =>
+      prev.map(n => n.label === label ? { ...n, enabled: value } : n)
+    );
+
     try {
-       const res = await api.get("/notifications");
-        // normalize notifications: add read if missing
-        const normalized = res.data.data.map((n: any) => ({
-          ...n,
-          read: n.read ?? false,
-        }));
-        
-      setNotificationsPrefs(normalized);
+      await api.put("/profilesetting", {
+        notificationUpdate: { label, enabled: value }
+      });
     } catch (err) {
       console.error("Error updating notification preference:", err);
+      setNotificationsPrefs(prev =>
+        prev.map(n => n.label === label ? { ...n, enabled: !value } : n)
+      );
     }
   };
 
@@ -144,9 +162,9 @@ export default function Settings() {
                   <div className="relative group">
                     <Avatar className="w-24 h-24 border-2 border-primary/30 shadow-lg">
                       {/* ReferrerPolicy lagana zaroori hai Gmail image load karne ke liye */}
-                      <AvatarImage 
-                        src={avatar || ""} 
-                        alt={userName} 
+                      <AvatarImage
+                        src={avatar || ""}
+                        alt={userName}
                         referrerPolicy="no-referrer"
                         className="object-cover"
                       />
@@ -154,10 +172,10 @@ export default function Settings() {
                         {userName ? userName[0].toUpperCase() : <User />}
                       </AvatarFallback>
                     </Avatar>
-                    <input 
-                      type="file" 
-                      ref={fileInputRef} 
-                      className="hidden" 
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      className="hidden"
                       accept="image/*"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -256,9 +274,6 @@ export default function Settings() {
                         <p className="text-sm text-muted-foreground">{account.email}</p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => toggleAccount(account.name, !account.connected)}>
-                      {account.connected ? "Disconnect" : "Connect"}
-                    </Button>
                   </div>
                 ))}
               </div>

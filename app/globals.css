@@ -152,3 +152,29 @@
     background: hsl(var(--sidebar-accent-foreground) / 0.3);
   }
 }
+/* Final Neon Scrollbar Fix */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px; /* Patla aur elegant */
+  display: block !important; /* Force display */
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03); /* Card se halka sa alag */
+  border-radius: 10px;
+  margin: 8px 0; /* Upar niche se thoda gap */
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  /* Neon Purple Glow */
+  background: #a855f7; 
+  border-radius: 10px;
+  /* Glow effect taake dark background par chamke */
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.8), 
+              inset 0 0 5px rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #c084fc; /* Hover par thoda light */
+  box-shadow: 0 0 20px rgba(168, 85, 247, 1);
+}

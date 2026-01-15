@@ -6,7 +6,7 @@ import { IrisCard } from "../components/iris/IrisCard";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
-import { FileText, Plus, Search, Trash2, Edit, Eye, Clock, User, FilePlus, FileEdit, Upload, FileDown } from "lucide-react";
+import { FileText, Plus, Search, Trash2, Edit, Eye, Clock, User, FilePlus, FileEdit, Upload, FileDown, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from "../components/ui/dialog";
 import { toast } from "sonner";
@@ -41,6 +41,10 @@ export default function GoogleDocs() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [viewSearchQuery, setViewSearchQuery] = useState("");
   const [editSearchQuery, setEditSearchQuery] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isAppending, setIsAppending] = useState(false);
 
   const normalizedDocs = docs.map(doc => ({
     ...doc,
@@ -138,9 +142,9 @@ export default function GoogleDocs() {
   };
 
   const handleCreate = async () => {
+    setIsCreating(true);
     try {
-      let finalDocs = [];
-
+      let newDocsFromUpload = [];
 
       if (selectedFiles.length > 0) {
         for (const file of selectedFiles) {
@@ -149,9 +153,18 @@ export default function GoogleDocs() {
             title: file.name.replace(/\.[^/.]+$/, ""),
             content: content
           });
-          finalDocs.push(data);
+
+          const uploadedDoc = {
+            ...data,
+            id: data.id || data.documentId,
+            name: data.name || data.title || file.name.replace(/\.[^/.]+$/, ""),
+            content: data.content || content,
+            lastEdited: "Just now",
+            owner: "Me"
+          };
+          newDocsFromUpload.push(uploadedDoc);
         }
-        setDocs([...finalDocs, ...docs]);
+        setDocs(prev => [...newDocsFromUpload, ...prev]);
         toast.success(`${selectedFiles.length} files uploaded`);
       }
 
@@ -160,22 +173,37 @@ export default function GoogleDocs() {
           title: newDocName,
           content: newDocContent
         });
-        setDocs([data, ...docs]);
+
+        const createdDoc = {
+          ...data,
+          id: data.id || data.documentId,
+          name: data.name || data.title || newDocName,
+          content: data.content || newDocContent,
+          lastEdited: "Just now",
+          owner: "Me"
+        };
+
+        setDocs(prev => [createdDoc, ...prev]);
         toast.success("Document created");
       }
-
 
       setIsCreateOpen(false);
       setNewDocName("");
       setNewDocContent("");
       setSelectedFiles([]);
+
+
     } catch (err) {
+      console.error("Creation Error:", err);
       toast.error("Error creating document");
+    } finally {
+      setIsCreating(false);
     }
   };
 
   const handleEdit = async () => {
     if (!selectedDoc) return;
+    setIsUpdating(true);
 
     try {
       await api.patch('/google/docs/update', {
@@ -187,12 +215,16 @@ export default function GoogleDocs() {
       toast.success("Document updated");
     } catch (err) {
       toast.error("Failed to update");
+    } finally {
+      setIsUpdating(false); // Loader Stop
     }
   };
 
 
   const handleAppend = async () => {
     if (!selectedDoc || !appendContent.trim()) return;
+
+    setIsAppending(true);
 
     try {
       await api.post('/google/docs/append', {
@@ -205,17 +237,27 @@ export default function GoogleDocs() {
       toast.success("Content appended");
     } catch (err) {
       toast.error("Failed to append content");
+    } finally {
+      setIsAppending(false);
     }
   };
 
 
   const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this document?")) return;
+
+    setDeletingId(id);
     try {
-      await api.delete(`/google/docs/delete/${id}`);
-      setDocs(docs.filter(doc => doc.id !== id));
-      toast.success("Document deleted");
+      await api.delete(`/google/docs/delete`, {
+        params: { documentId: id }
+      });
+      setDocs(prevDocs => prevDocs.filter(doc => doc.id !== id));
+      toast.success("Document deleted successfully");
     } catch (err) {
-      toast.error("Delete failed");
+      console.error("Delete Error:", err);
+      toast.error("Delete failed. Please try again.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -333,22 +375,30 @@ export default function GoogleDocs() {
                   )}
                 </div>
                 <div className="flex items-center gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                  <Button variant="ghost" size="sm" onClick={() => openView(doc)} className="text-iris-warning hover:text-iris-warning hover:bg-iris-warning/10">
+                  <Button variant="ghost" size="sm" onClick={() => openView(doc)} className="text-iris-warning hover:text-iris-warning hover:bg-iris-warning/10 hover:cursor-pointer">
                     <Eye className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => openAppend(doc)} className="text-accent hover:text-accent hover:bg-accent/10">
+                  <Button variant="ghost" size="sm" onClick={() => openAppend(doc)} className="text-accent hover:text-accent hover:bg-accent/10 hover:cursor-pointer">
                     <FileDown className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(doc)} className="text-foreground hover:text-foreground hover:bg-secondary">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(doc)} className="text-foreground hover:text-foreground hover:bg-secondary hover:cursor-pointer">
                     <Edit className="w-4 h-4" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10"
-                    onClick={() => handleDelete(doc.id)}
+                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 hover:cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete(doc.id);
+                    }}
+                    disabled={deletingId === doc.id}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {deletingId === doc.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
                   </Button>
                 </div>
               </div>
@@ -445,9 +495,16 @@ export default function GoogleDocs() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setIsCreateOpen(false); setSelectedFiles([]); setNewDocName(""); setNewDocContent(""); }}>Cancel</Button>
-            <Button onClick={handleCreate} className="iris-glow" disabled={selectedFiles.length === 0 && !newDocName.trim()}>
-              {selectedFiles.length > 0 ? `Upload (${selectedFiles.length})` : 'Create Document'}
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => { setIsCreateOpen(false); setSelectedFiles([]); setNewDocName(""); setNewDocContent(""); }}>Cancel</Button>
+            <Button onClick={handleCreate} className="iris-glow hover:cursor-pointer" disabled={selectedFiles.length === 0 && !newDocName.trim()}>
+              {isCreating ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Please wait
+                </>
+              ) : (
+                selectedFiles.length > 0 ? `Upload (${selectedFiles.length})` : 'Create Document'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -498,8 +555,17 @@ export default function GoogleDocs() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setIsEditOpen(false); setEditSearchQuery(""); }}>Cancel</Button>
-            <Button onClick={handleEdit} className="iris-glow">Save Changes</Button>
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => { setIsEditOpen(false); setEditSearchQuery(""); }}>Cancel</Button>
+            <Button onClick={handleEdit} className="iris-glow hover:cursor-pointer">
+              {isUpdating ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                'Save Changes'
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -544,8 +610,8 @@ export default function GoogleDocs() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setIsViewOpen(false); setViewSearchQuery(""); }}>Close</Button>
-            <Button onClick={() => { setIsViewOpen(false); openEdit(selectedDoc!); }} className="gap-2">
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => { setIsViewOpen(false); setViewSearchQuery(""); }}>Close</Button>
+            <Button onClick={() => { setIsViewOpen(false); openEdit(selectedDoc!); }} className="gap-2 hover:cursor-pointer">
               <Edit className="w-4 h-4" />
               Edit Document
             </Button>
@@ -593,9 +659,16 @@ export default function GoogleDocs() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAppendOpen(false)}>Cancel</Button>
-            <Button onClick={handleAppend} className="iris-glow" disabled={!appendContent.trim()}>
-              Append Content
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setIsAppendOpen(false)}>Cancel</Button>
+            <Button onClick={handleAppend} className="iris-glow hover:cursor-pointer" disabled={!appendContent.trim()}>
+              {isAppending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Appending...
+                </>
+              ) : (
+                'Append Content'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

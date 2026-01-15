@@ -39,6 +39,7 @@
     "cookies": "^0.9.1",
     "date-fns": "^4.1.0",
     "formidable": "^3.5.4",
+    "framer-motion": "^12.26.2",
     "googleapis": "^133.0.0",
     "i": "^0.3.7",
     "input-otp": "^1.4.2",

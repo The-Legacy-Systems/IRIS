@@ -10,6 +10,7 @@ import {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    console.log(body)
     let email: string | null = null;
 
     // Try getting signed-in user email
@@ -43,22 +44,38 @@ export async function POST(req: Request) {
     const drive = google.drive({ version: "v3", auth });
 
     // Parameters from request
-    const { title = "Untitled Spreadsheet", headers = [], file } = body;
+    const { title, name, headers = [], file } = body;
+
+    // Determine sheet name
+    let sheetname: string;
+
+    if (file?.name) {
+      sheetname = file.name; // use file's name if uploading
+    } else if (name) {
+      sheetname = name;      // use 'name' if provided
+    } else if (title) {
+      sheetname = title;     // fallback to 'title'
+    } else {
+      sheetname = "untitled"; // default
+    }
+
+
+
 
     let spreadsheetId: string;
     let spreadsheetUrl: string;
 
     if (file) {
-      // ✅ Upload existing XLSX/CSV file
+      // Upload existing XLSX/CSV file
       const { data } = await drive.files.create({
         requestBody: {
-          name: title,
+          name: sheetname, 
           mimeType: "application/vnd.google-apps.spreadsheet",
         },
         media: {
           mimeType:
             file.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          body: Buffer.from(file.data, "base64"), // file.data = Base64 encoded
+          body: Buffer.from(file.data, "base64"),
         },
         fields: "id, name, webViewLink",
       });
@@ -66,25 +83,16 @@ export async function POST(req: Request) {
       spreadsheetId = data.id!;
       spreadsheetUrl = data.webViewLink!;
     } else {
-      // ✅ Create a new sheet from scratch
+      // Create a new sheet from scratch
       const { data: created } = await sheets.spreadsheets.create({
         requestBody: {
-          properties: { title },
+          properties: { title: sheetname }, // ✅ use dynamic sheetname
         },
       });
       spreadsheetId = created.spreadsheetId!;
       spreadsheetUrl = created.spreadsheetUrl!;
-
-      // Optional: write headers in A1
-      if (Array.isArray(headers) && headers.length > 0) {
-        await sheets.spreadsheets.values.update({
-          spreadsheetId,
-          range: "A1",
-          valueInputOption: "RAW",
-          requestBody: { values: [headers] },
-        });
-      }
     }
+
 
     return NextResponse.json({
       success: true,

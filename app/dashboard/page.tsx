@@ -7,6 +7,7 @@ import { GlassCard } from "../components/iris/GlassCard";
 import { GlowBorderCard } from "../components/iris/GlowBorderCard";
 import { Button } from "../components/ui/button";
 import api from "../lib/api";
+import PageLoader from "../components/PageLoader";
 import {
   Mail,
   FileText,
@@ -200,297 +201,300 @@ export default function Dashboard() {
   }, []);
 
   return (
-    <Layout>
-      {/* Header */}
-      <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">
-          {getGreeting()},
-        </h1>
-        {motivationalQuote && (
-          <p className="text-muted-foreground/80 text-sm sm:text-base mt-2 italic">
-            "{motivationalQuote}"
-          </p>
-        )}
-      </div>
+    <>
+      <Layout>
+        <PageLoader isVisible={loading} />
+        {/* Header */}
+        <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">
+            {getGreeting()},
+          </h1>
+          {motivationalQuote && (
+            <p className="text-muted-foreground/80 text-sm sm:text-base mt-2 italic">
+              "{motivationalQuote}"
+            </p>
+          )}
+        </div>
 
-      {/* Clock & Quick Action */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
-        <GlowBorderCard className="lg:col-span-2">
-          <GlassCard className={`h-full flex flex-col sm:flex-row lg:flex-col 2xl:flex-row items-center justify-between lg:justify-center 2xl:justify-between gap-2 sm:gap-4 lg:gap-6 2xl:gap-4 ${pageLoadAnimations.headerWithDelay(1)}`} hover={false}>
-            <DigitalClock />
-            <Link href="/chat" className="w-full sm:w-auto">
-              <Button size="lg" className="iris-glow gap-2 btn-animated hover-glow w-full sm:w-auto">
-                <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
-                <span className="text-sm sm:text-base">Chat with IRIS</span>
-              </Button>
-            </Link>
-          </GlassCard>
-        </GlowBorderCard>
+        {/* Clock & Quick Action */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
+          <GlowBorderCard className="lg:col-span-2">
+            <GlassCard className={`h-full flex flex-col sm:flex-row lg:flex-col 2xl:flex-row items-center justify-between lg:justify-center 2xl:justify-between gap-2 sm:gap-4 lg:gap-6 2xl:gap-4 ${pageLoadAnimations.headerWithDelay(1)}`} hover={false}>
+              <DigitalClock />
+              <Link href="/chat" className="w-full sm:w-auto">
+                <Button size="lg" className="iris-glow gap-2 btn-animated hover-glow w-full sm:w-auto">
+                  <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <span className="text-sm sm:text-base">Chat with IRIS</span>
+                </Button>
+              </Link>
+            </GlassCard>
+          </GlowBorderCard>
 
-        <GlowBorderCard>
-          <GlassCard className={`h-full ${pageLoadAnimations.headerWithDelay(2)} flex flex-col items-center justify-center text-center`} glowColor="none" hover={false}>
-            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4 border border-primary/30 animate-pulse-glow">
-              <Mic className="w-8 h-8 text-primary" />
-            </div>
-            <h3 className="font-display text-lg font-semibold mb-2">Voice Mode</h3>
-            <p className="text-sm text-muted-foreground mb-4">Talk to IRIS hands-free</p>
-            <Link href="/chat">
-              <Button variant="outline" size="sm" className="border-primary/50 hover:bg-primary/10 btn-animated">
-                Start Voice Chat
-              </Button>
-            </Link>
-          </GlassCard>
-        </GlowBorderCard>
-      </div>
-
-      {/* Google Workspace Widgets */}
-      <h2 className={`font-display text-lg sm:text-xl font-bold mb-4 flex items-center gap-2 ${pageLoadAnimations.headerWithDelay(3)}`}>
-        <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-        Google Workspace
-      </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
-        {/* Gmail Widget */}
-        <WidgetCard
-          title="Gmail"
-          icon={Mail}
-          className={pageLoadAnimations.cardWithDelay(4)}
-          viewAllLink="/gmail"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {emails.slice(0, 3).map((email, i) => (
-              <div key={i} className="flex items-start gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                <div className={`w-2 h-2 rounded-full mt-1 sm:mt-2 flex-shrink-0 ${email.unread ? 'bg-primary animate-pulse' : 'bg-muted'}`} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs sm:text-sm truncate ${email.unread ? 'font-semibold' : ''}`}>{email.from}</span>
-                    <span className="text-xs text-muted-foreground flex-shrink-0">{email.time}</span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground truncate">{email.subject}</p>
-                </div>
+          <GlowBorderCard>
+            <GlassCard className={`h-full ${pageLoadAnimations.headerWithDelay(2)} flex flex-col items-center justify-center text-center`} glowColor="none" hover={false}>
+              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4 border border-primary/30 animate-pulse-glow">
+                <Mic className="w-8 h-8 text-primary" />
               </div>
-            ))}
-          </div>
-        </WidgetCard>
+              <h3 className="font-display text-lg font-semibold mb-2">Voice Mode</h3>
+              <p className="text-sm text-muted-foreground mb-4">Talk to IRIS hands-free</p>
+              <Link href="/chat">
+                <Button variant="outline" size="sm" className="border-primary/50 hover:bg-primary/10 btn-animated">
+                  Start Voice Chat
+                </Button>
+              </Link>
+            </GlassCard>
+          </GlowBorderCard>
+        </div>
 
-        {/* Google Drive Widget */}
-        <WidgetCard
-          title="Google Drive"
-          icon={HardDrive}
-          className={pageLoadAnimations.cardWithDelay(5)}
-          iconColor="text-iris-success"
-          viewAllLink="/googledrive"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {driveFiles.slice(0, 3).map((file, i) => (
-              <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                <Folder className="w-4 h-4 text-iris-success flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs sm:text-sm truncate">{file.name}</p>
-                  <span className="text-xs text-muted-foreground">{file.size}</span>
-                </div>
-                <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
-              </div>
-            ))}
-          </div>
-        </WidgetCard>
-
-        {/* Docs & Sheets Widget */}
-        <WidgetCard
-          title="Recent Documents"
-          icon={FileText}
-          className={pageLoadAnimations.cardWithDelay(6)}
-          viewAllLink="/googledocs"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {docs.slice(0, 3).map((doc, i) => (
-              <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                {doc.type === 'doc' ? (
-                  <FileText className="w-4 h-4 text-primary" />
-                ) : (
-                  <Sheet className="w-4 h-4 text-iris-success" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs sm:text-sm truncate">{doc.name}</p>
-                  <span className="text-xs text-muted-foreground">{doc.updated}</span>
-                </div>
-                <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
-              </div>
-            ))}
-          </div>
-        </WidgetCard>
-
-        {/* Google Sheets Widget */}
-        <WidgetCard
-          title="Google Sheets"
-          icon={Sheet}
-          className={pageLoadAnimations.cardWithDelay(7)}
-          iconColor="text-iris-success"
-          viewAllLink="/googlesheets"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {sheets.length > 0 ? (
-              sheets.slice(0, 3).map((sheet, i) => (
-                <div key={i} className="flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                  <Sheet className="w-4 h-4 text-iris-success" />
+        {/* Google Workspace Widgets */}
+        <h2 className={`font-display text-lg sm:text-xl font-bold mb-4 flex items-center gap-2 ${pageLoadAnimations.headerWithDelay(3)}`}>
+          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+          Google Workspace
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
+          {/* Gmail Widget */}
+          <WidgetCard
+            title="Gmail"
+            icon={Mail}
+            className={pageLoadAnimations.cardWithDelay(4)}
+            viewAllLink="/gmail"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {emails.slice(0, 3).map((email, i) => (
+                <div key={i} className="flex items-start gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                  <div className={`w-2 h-2 rounded-full mt-1 sm:mt-2 flex-shrink-0 ${email.unread ? 'bg-primary animate-pulse' : 'bg-muted'}`} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm truncate">{sheet.name}</p>
-                    <span className="text-xs text-muted-foreground">Updated {sheet.updated}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs sm:text-sm truncate ${email.unread ? 'font-semibold' : ''}`}>{email.from}</span>
+                      <span className="text-xs text-muted-foreground flex-shrink-0">{email.time}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-muted-foreground truncate">{email.subject}</p>
                   </div>
                 </div>
-              ))
-            ) : (
-              <p className="text-xs text-muted-foreground p-2">No recent sheets found.</p>
-            )}
-          </div>
-        </WidgetCard>
-
-        {/* Google Calendar Widget */}
-        <WidgetCard
-          title="Google Calendar"
-          icon={CalendarDays}
-          className={pageLoadAnimations.cardWithDelay(8)}
-          iconColor="text-iris-warning"
-          viewAllLink="/googlecalendar"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {calendarEvents.slice(0, 3).map((event, i) => (
-              <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                <div className={`w-1 h-8 rounded-full ${event.type === 'call' ? 'bg-primary' : 'bg-iris-warning'}`} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs sm:text-sm truncate">{event.summary}</p>
-                  <span className="text-xs text-muted-foreground">{event.start.dateTime}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </WidgetCard>
-
-        {/* Tasks Widget */}
-        <WidgetCard
-          title="Tasks"
-          icon={CheckSquare}
-          className={pageLoadAnimations.cardWithDelay(8)}
-          viewAllLink="/tasks"
-        >
-          <div className="space-y-2">
-            {loading ? (
-              <div className="p-4 text-center text-xs text-muted-foreground animate-pulse">Syncing tasks...</div>
-            ) : tasks.length > 0 ? (
-              tasks.slice(0, 3).map((task, i) => (
-                <div
-                  key={task.id || i} // ID use karna behtar hai
-                  className="group flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200"
-                  onClick={() => toggleTask(i)}
-                >
-                  <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${task.done ? 'bg-primary border-primary' : 'border-muted-foreground group-hover:border-primary'
-                    }`}>
-                    {task.done && <span className="text-white text-[10px]">✓</span>}
-                  </div>
-                  <span className={`text-sm ${task.done ? 'line-through text-muted-foreground italic' : ''}`}>
-                    {task.subject}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-muted-foreground p-2">No tasks found.</p>
-            )}
-          </div>
-        </WidgetCard>
-      </div>
-
-      {/* Pipedrive Widgets */}
-      <h2 className={`font-display text-lg sm:text-xl font-bold mb-4 mt-6 sm:mt-8 flex items-center gap-2 ${pageLoadAnimations.headerWithDelay(8)}`}>
-        <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-        Pipedrive CRM
-      </h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-4 gap-4 sm:gap-6">
-        {/* Pipelines Widget */}
-        <WidgetCard
-          title="Pipelines"
-          icon={GitBranch}
-          iconColor="text-accent"
-          className={pageLoadAnimations.cardWithDelay(8)}
-          viewAllLink="/pipelines"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {pipelines.slice(0, 3).map((pipeline, i) => (
-              <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-medium truncate">{pipeline.name}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{pipeline.deals} deals</span>
-                  <span className="font-semibold text-accent">{pipeline.value}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </WidgetCard>
-
-        {/* Deals Widget */}
-        <WidgetCard
-          title="Active Deals"
-          icon={TrendingUp}
-          iconColor="text-accent"
-          className={pageLoadAnimations.cardWithDelay(8)}
-          viewAllLink="/deals"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {deals.slice(0, 3).map((deal, i) => (
-              <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-medium truncate">{deal.owner_name}</span>
-                  <span className="text-sm font-bold text-accent">${deal.value}</span>
-                </div>
-                <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-secondary">{deal.status}</span>
-              </div>
-            ))}
-          </div>
-        </WidgetCard>
-
-        {/* Contacts Widget */}
-        <WidgetCard
-          title="Recent Contacts"
-          icon={Users}
-          iconColor="text-iris-pink"
-          className={pageLoadAnimations.fadeWithDelay(8)}
-          viewAllLink="/contacts"
-        >
-          <div className="flex flex-col items-center justify-center py-6 text-center">
-            <div className="w-16 h-16 rounded-full bg-iris-pink/10 flex items-center justify-center mb-4 border border-iris-pink/30">
-              <Users className="w-8 h-8 text-iris-pink" />
+              ))}
             </div>
-            <p className="text-2xl font-bold font-display mb-1">{contactsStats?.total?.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">Total Contacts</p>
-            <p className="text-xs text-iris-success mt-2">+{contactsStats.weekly_growth} this week</p>
-          </div>
-        </WidgetCard>
+          </WidgetCard>
 
-        {/* Activities Widget */}
-        <WidgetCard
-          title="Today's Activities"
-          icon={Calendar}
-          iconColor="text-iris-warning"
-          className={pageLoadAnimations.fadeWithDelay(8)}
-          viewAllLink="/activities"
-        >
-          <div className="space-y-2 sm:space-y-3">
-            {activities.length > 0 ? (
-              activities.slice(0, 3).map((activity, i) => (
-                <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-secondary/30 border border-border/50">
-                  <div className={`w-1 h-10 rounded-full ${activity.type === 'important' ? 'bg-iris-warning' : 'bg-primary'}`} />
-                  <div>
-                    <p className="text-sm font-medium">{activity.subject}</p>
-                    <p className="text-xs text-muted-foreground">{activity.due_date}</p>
+          {/* Google Drive Widget */}
+          <WidgetCard
+            title="Google Drive"
+            icon={HardDrive}
+            className={pageLoadAnimations.cardWithDelay(5)}
+            iconColor="text-iris-success"
+            viewAllLink="/googledrive"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {driveFiles.slice(0, 3).map((file, i) => (
+                <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                  <Folder className="w-4 h-4 text-iris-success flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs sm:text-sm truncate">{file.name}</p>
+                    <span className="text-xs text-muted-foreground">{file.size}</span>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
+                </div>
+              ))}
+            </div>
+          </WidgetCard>
+
+          {/* Docs & Sheets Widget */}
+          <WidgetCard
+            title="Recent Documents"
+            icon={FileText}
+            className={pageLoadAnimations.cardWithDelay(6)}
+            viewAllLink="/googledocs"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {docs.slice(0, 3).map((doc, i) => (
+                <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                  {doc.type === 'doc' ? (
+                    <FileText className="w-4 h-4 text-primary" />
+                  ) : (
+                    <Sheet className="w-4 h-4 text-iris-success" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs sm:text-sm truncate">{doc.name}</p>
+                    <span className="text-xs text-muted-foreground">{doc.updated}</span>
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
+                </div>
+              ))}
+            </div>
+          </WidgetCard>
+
+          {/* Google Sheets Widget */}
+          <WidgetCard
+            title="Google Sheets"
+            icon={Sheet}
+            className={pageLoadAnimations.cardWithDelay(7)}
+            iconColor="text-iris-success"
+            viewAllLink="/googlesheets"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {sheets.length > 0 ? (
+                sheets.slice(0, 3).map((sheet, i) => (
+                  <div key={i} className="flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                    <Sheet className="w-4 h-4 text-iris-success" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm truncate">{sheet.name}</p>
+                      <span className="text-xs text-muted-foreground">Updated {sheet.updated}</span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-muted-foreground p-2">No recent sheets found.</p>
+              )}
+            </div>
+          </WidgetCard>
+
+          {/* Google Calendar Widget */}
+          <WidgetCard
+            title="Google Calendar"
+            icon={CalendarDays}
+            className={pageLoadAnimations.cardWithDelay(8)}
+            iconColor="text-iris-warning"
+            viewAllLink="/googlecalendar"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {calendarEvents.slice(0, 3).map((event, i) => (
+                <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                  <div className={`w-1 h-8 rounded-full ${event.type === 'call' ? 'bg-primary' : 'bg-iris-warning'}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs sm:text-sm truncate">{event.summary}</p>
+                    <span className="text-xs text-muted-foreground">{event.start.dateTime}</span>
                   </div>
                 </div>
-              ))
-            ) : (
-              <p className="text-xs text-muted-foreground p-2">No activities for today.</p>
-            )}
-          </div>
-        </WidgetCard>
-      </div>
-    </Layout>
+              ))}
+            </div>
+          </WidgetCard>
+
+          {/* Tasks Widget */}
+          <WidgetCard
+            title="Tasks"
+            icon={CheckSquare}
+            className={pageLoadAnimations.cardWithDelay(8)}
+            viewAllLink="/tasks"
+          >
+            <div className="space-y-2">
+              {loading ? (
+                <div className="p-4 text-center text-xs text-muted-foreground animate-pulse">Syncing tasks...</div>
+              ) : tasks.length > 0 ? (
+                tasks.slice(0, 3).map((task, i) => (
+                  <div
+                    key={task.id || i} // ID use karna behtar hai
+                    className="group flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200"
+                    onClick={() => toggleTask(i)}
+                  >
+                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${task.done ? 'bg-primary border-primary' : 'border-muted-foreground group-hover:border-primary'
+                      }`}>
+                      {task.done && <span className="text-white text-[10px]">✓</span>}
+                    </div>
+                    <span className={`text-sm ${task.done ? 'line-through text-muted-foreground italic' : ''}`}>
+                      {task.subject}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-muted-foreground p-2">No tasks found.</p>
+              )}
+            </div>
+          </WidgetCard>
+        </div>
+
+        {/* Pipedrive Widgets */}
+        <h2 className={`font-display text-lg sm:text-xl font-bold mb-4 mt-6 sm:mt-8 flex items-center gap-2 ${pageLoadAnimations.headerWithDelay(8)}`}>
+          <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
+          Pipedrive CRM
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-4 gap-4 sm:gap-6">
+          {/* Pipelines Widget */}
+          <WidgetCard
+            title="Pipelines"
+            icon={GitBranch}
+            iconColor="text-accent"
+            className={pageLoadAnimations.cardWithDelay(8)}
+            viewAllLink="/pipelines"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {pipelines.slice(0, 3).map((pipeline, i) => (
+                <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium truncate">{pipeline.name}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{pipeline.deals} deals</span>
+                    <span className="font-semibold text-accent">{pipeline.value}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </WidgetCard>
+
+          {/* Deals Widget */}
+          <WidgetCard
+            title="Active Deals"
+            icon={TrendingUp}
+            iconColor="text-accent"
+            className={pageLoadAnimations.cardWithDelay(8)}
+            viewAllLink="/deals"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {deals.slice(0, 3).map((deal, i) => (
+                <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium truncate">{deal.owner_name}</span>
+                    <span className="text-sm font-bold text-accent">${deal.value}</span>
+                  </div>
+                  <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-secondary">{deal.status}</span>
+                </div>
+              ))}
+            </div>
+          </WidgetCard>
+
+          {/* Contacts Widget */}
+          <WidgetCard
+            title="Recent Contacts"
+            icon={Users}
+            iconColor="text-iris-pink"
+            className={pageLoadAnimations.fadeWithDelay(8)}
+            viewAllLink="/contacts"
+          >
+            <div className="flex flex-col items-center justify-center py-6 text-center">
+              <div className="w-16 h-16 rounded-full bg-iris-pink/10 flex items-center justify-center mb-4 border border-iris-pink/30">
+                <Users className="w-8 h-8 text-iris-pink" />
+              </div>
+              <p className="text-2xl font-bold font-display mb-1">{contactsStats?.total?.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">Total Contacts</p>
+              <p className="text-xs text-iris-success mt-2">+{contactsStats.weekly_growth} this week</p>
+            </div>
+          </WidgetCard>
+
+          {/* Activities Widget */}
+          <WidgetCard
+            title="Today's Activities"
+            icon={Calendar}
+            iconColor="text-iris-warning"
+            className={pageLoadAnimations.fadeWithDelay(8)}
+            viewAllLink="/activities"
+          >
+            <div className="space-y-2 sm:space-y-3">
+              {activities.length > 0 ? (
+                activities.slice(0, 3).map((activity, i) => (
+                  <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-secondary/30 border border-border/50">
+                    <div className={`w-1 h-10 rounded-full ${activity.type === 'important' ? 'bg-iris-warning' : 'bg-primary'}`} />
+                    <div>
+                      <p className="text-sm font-medium">{activity.subject}</p>
+                      <p className="text-xs text-muted-foreground">{activity.due_date}</p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-muted-foreground p-2">No activities for today.</p>
+              )}
+            </div>
+          </WidgetCard>
+        </div>
+      </Layout>
+    </>
   );
 }

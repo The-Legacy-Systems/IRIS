@@ -40,6 +40,7 @@ export default function GoogleSheets() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editMode, setEditMode] = useState<"append" | "update" | "format" | "formula">("append");
   const [formulaInput, setFormulaInput] = useState("");
+  const [actionLoading, setActionLoading] = useState<{ id: string, type: string } | null>(null);
 
 
   const filteredSheets = sheets.filter(sheet =>
@@ -114,37 +115,41 @@ export default function GoogleSheets() {
   };
 
   const handleCreate = async () => {
+    setIsSubmitting(true);
     try {
       if (selectedFiles.length > 0) {
         for (const file of selectedFiles) {
           const content = await readFileContent(file);
           const parsedData = parseCSV(content);
 
-          const { data } = await api.post('/google/sheets/create', {
+          await api.post('/google/sheets/create', {
             name: file.name.replace(/\.[^/.]+$/, ""),
             data: parsedData,
             rows: parsedData.length,
             columns: parsedData[0]?.length || 0
           });
-          setSheets(prev => [data, ...prev]);
         }
         toast.success(`${selectedFiles.length} file(s) uploaded`);
       } else if (newSheetName.trim()) {
-        const { data } = await api.post('/google/sheets/create', {
+        await api.post('/google/sheets/create', {
           name: newSheetName,
           data: [["Column A", "Column B", "Column C", "Column D", "Column E"]],
           rows: 1,
           columns: 5
         });
-        setSheets(prev => [data, ...prev]);
         toast.success("Spreadsheet created");
       }
+
+      await fetchSheets();
 
       setIsCreateOpen(false);
       setNewSheetName("");
       setSelectedFiles([]);
     } catch (err) {
+      console.error(err);
       toast.error("Error creating spreadsheet");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -357,22 +362,69 @@ export default function GoogleSheets() {
               </div>
 
               <div className="flex items-center justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity pt-3 border-t border-border/50">
-                <Button variant="ghost" size="sm" onClick={() => openView(sheet)} className="hover:cursor-pointer text-iris-warning hover:text-iris-warning hover:bg-iris-warning/10">
-                  <Eye className="w-4 h-4" />
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => openEdit(sheet)} className="hover:cursor-pointer text-foreground hover:text-foreground hover:bg-secondary">
-                  <Edit className="w-4 h-4" />
-                </Button>
-                <Button variant="ghost" size="sm" className="hover:cursor-pointer gap-1 text-iris-success hover:text-iris-success hover:bg-iris-success/10" onClick={() => handleDownload(sheet)}>
-                  <Download className="w-4 h-4" />
-                </Button>
+                {/* View Button */}
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 hover:cursor-pointer"
-                  onClick={() => handleDelete(sheet.id)}
+                  onClick={() => openView(sheet)}
+                  className="hover:cursor-pointer text-iris-warning hover:text-iris-warning hover:bg-iris-warning/10"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Eye className="w-4 h-4" />
+                </Button>
+
+                {/* Edit Button */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openEdit(sheet)}
+                  disabled={actionLoading?.id === sheet.id}
+                  className="hover:cursor-pointer text-foreground hover:text-foreground hover:bg-secondary"
+                >
+                  {actionLoading?.id === sheet.id && actionLoading?.type === 'edit' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-iris-blue" />
+                  ) : (
+                    <Edit className="w-4 h-4" />
+                  )}
+                </Button>
+
+                {/* Download Button */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="hover:cursor-pointer gap-1 text-iris-success hover:text-iris-success hover:bg-iris-success/10"
+                  disabled={actionLoading?.id === sheet.id}
+                  onClick={async () => {
+                    setActionLoading({ id: sheet.id, type: 'download' });
+                    await handleDownload(sheet);
+                    setActionLoading(null);
+                  }}
+                >
+                  {actionLoading?.id === sheet.id && actionLoading?.type === 'download' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                </Button>
+
+                {/* Delete Button */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={actionLoading?.id === sheet.id}
+                  className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 hover:cursor-pointer"
+                  onClick={async () => {
+                    if (confirm("Are you sure?")) {
+                      setActionLoading({ id: sheet.id, type: 'delete' });
+                      await handleDelete(sheet.id);
+                      setActionLoading(null);
+                    }
+                  }}
+                >
+                  {actionLoading?.id === sheet.id && actionLoading?.type === 'delete' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
                 </Button>
               </div>
             </IrisCard>
@@ -460,9 +512,40 @@ export default function GoogleSheets() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" className="hover:cursor-pointer" onClick={() => { setIsCreateOpen(false); setSelectedFiles([]); setNewSheetName(""); }}>Cancel</Button>
-            <Button onClick={handleCreate} className="hover:cursor-pointer bg-iris-success hover:bg-iris-success/90" disabled={selectedFiles.length === 0 && !newSheetName.trim()}>
-              {selectedFiles.length > 0 ? `Upload (${selectedFiles.length})` : 'Create Sheet'}
+            <Button
+              variant="outline"
+              className="hover:cursor-pointer"
+              onClick={() => { setIsCreateOpen(false); setSelectedFiles([]); setNewSheetName(""); }}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              onClick={handleCreate}
+              className="iris-glow gap-2 bg-iris-glow hover:bg-iris-glow/80 hover:cursor-pointer text-white transition-all duration-200 shadow-lg hover:shadow-iris-success/20 disabled:opacity-70 disabled:cursor-not-allowed"
+              disabled={isSubmitting || (selectedFiles.length === 0 && !newSheetName.trim())}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  {selectedFiles.length > 0 ? (
+                    <>
+                      <Upload className="w-4 h-4" />
+                      Upload ({selectedFiles.length})
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      Create Sheet
+                    </>
+                  )}
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -572,17 +655,32 @@ export default function GoogleSheets() {
               )}
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditOpen(false)}>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setIsEditOpen(false)}
+              disabled={isSubmitting}
+              className="hover:cursor-pointer"
+            >
               Cancel
             </Button>
+
             <Button
-              className="iris-glow"
+              className="iris-glow gap-2 bg-iris-glow hover:bg-iris-blue/90 hover:cursor-pointer text-white min-w-[140px] transition-all duration-200"
               onClick={handleEditSubmit}
               disabled={isSubmitting || !editRange || (editMode !== 'formula' && !editContent)}
             >
-              {isSubmitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Apply Changes
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Applying...
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  Apply Changes
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

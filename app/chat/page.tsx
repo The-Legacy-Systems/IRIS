@@ -11,6 +11,7 @@ import { Layout } from "../components/iris/Layout";
 import api from "../lib/api";
 import { Send, Plus, MoreVertical, Mic, MicOff } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import PageLoader from "../components/PageLoader";
 
 interface Conversation {
   id: string;
@@ -34,6 +35,7 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -64,6 +66,8 @@ export default function Chat() {
         }
       } catch (e) {
         console.error("History load failed", e);
+      } finally {
+        setIsInitialLoading(false);
       }
     })();
   }, []);
@@ -99,17 +103,17 @@ export default function Chat() {
   const handleCreateConversation = async () => {
     try {
       const res = await api.post("/ai/chat/session", {
-        user_id: user?.id, 
+        user_id: user?.id,
         title: `New Chat`,
       });
 
       console.log(res)
 
       const session = res.data?.data;
-      if (!session?.id) return; 
+      if (!session?.id) return;
 
       const convo = {
-        id: session.id, 
+        id: session.id,
         title: session.title,
         preview: session.preview || "",
         updated_at: session.created_at,
@@ -208,83 +212,86 @@ export default function Chat() {
   };
 
   return (
-    <Layout fullWidth>
-      <div className="flex h-screen">
+    <>
+      <Layout fullWidth>
+        <div className="flex h-screen">
 
-        {/* SIDEBAR */}
-        <div className="hidden md:flex w-72 border-r flex-col">
-          <div className="p-4 flex justify-between items-center">
-            <h2>Conversations</h2>
-            <Button size="icon" variant="ghost" onClick={handleCreateConversation}>
-              <Plus />
-            </Button>
-          </div>
-
-          <ScrollArea className="flex-1">
-            {conversations.map((c) => (
-              <div
-                key={c.id}
-                onClick={() => selectConversation(c.id)}
-                className={cn(
-                  "p-3 cursor-pointer",
-                  selectedConversation === c.id && "bg-primary/10"
-                )}
-              >
-                <div className="font-medium">{c.title}</div>
-                <div className="text-xs text-muted-foreground">{c.preview}</div>
-              </div>
-            ))}
-          </ScrollArea>
-        </div>
-
-        {/* CHAT */}
-        <div className="flex-1 flex flex-col">
-          <div className="p-4 border-b flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <IrisLogo size="sm" />
-              <span>IRIS</span>
+          {/* SIDEBAR */}
+          <div className="hidden md:flex w-72 border-r flex-col">
+            <div className="p-4 flex justify-between items-center">
+              <h2>Conversations</h2>
+              <Button size="icon" variant="ghost" onClick={handleCreateConversation}>
+                <Plus />
+              </Button>
             </div>
-            <Button size="icon" variant="ghost">
-              <MoreVertical />
-            </Button>
+
+            <PageLoader isVisible={isInitialLoading} />
+            <ScrollArea className="flex-1">
+              {conversations.map((c) => (
+                <div
+                  key={c.id}
+                  onClick={() => selectConversation(c.id)}
+                  className={cn(
+                    "p-3 cursor-pointer",
+                    selectedConversation === c.id && "bg-primary/10"
+                  )}
+                >
+                  <div className="font-medium">{c.title}</div>
+                  <div className="text-xs text-muted-foreground">{c.preview}</div>
+                </div>
+              ))}
+            </ScrollArea>
           </div>
 
-          <ScrollArea className="flex-1 p-4">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={cn("max-w-[85%]", m.isUser ? "ml-auto" : "mr-auto")}
-              >
-                <ChatMessage {...m} />
+          {/* CHAT */}
+          <div className="flex-1 flex flex-col">
+            <div className="p-4 border-b flex justify-between items-center">
+              <div className="flex items-center gap-2">
+                <IrisLogo size="sm" />
+                <span>IRIS</span>
               </div>
-            ))}
-            <div ref={scrollRef} />
-          </ScrollArea>
+              <Button size="icon" variant="ghost">
+                <MoreVertical />
+              </Button>
+            </div>
 
-          {/* INPUT */}
-          <div className="p-4 border-t flex gap-2">
-            <Input
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
-              placeholder="Type a message..."
-            />
+            <ScrollArea className="flex-1 p-4">
+              {messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={cn("max-w-[85%]", m.isUser ? "ml-auto" : "mr-auto")}
+                >
+                  <ChatMessage {...m} />
+                </div>
+              ))}
+              <div ref={scrollRef} />
+            </ScrollArea>
 
-            <Button
-              size="icon"
-              variant={isListening ? "destructive" : "outline"}
-              onClick={toggleListening}
-              className={cn(isListening && "animate-pulse")}
-            >
-              {isListening ? <MicOff /> : <Mic />}
-            </Button>
+            {/* INPUT */}
+            <div className="p-4 border-t flex gap-2">
+              <Input
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
+                placeholder="Type a message..."
+              />
 
-            <Button onClick={() => handleSendMessage()} disabled={loading}>
-              <Send />
-            </Button>
+              <Button
+                size="icon"
+                variant={isListening ? "destructive" : "outline"}
+                onClick={toggleListening}
+                className={cn(isListening && "animate-pulse")}
+              >
+                {isListening ? <MicOff /> : <Mic />}
+              </Button>
+
+              <Button onClick={() => handleSendMessage()} disabled={loading}>
+                <Send />
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
-    </Layout>
+      </Layout>
+    </>
   );
 }

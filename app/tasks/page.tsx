@@ -43,6 +43,8 @@ export default function Tasks() {
   const [isNewTaskOpen, setIsNewTaskOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>("All");
+  const [isCreating, setIsCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [newTask, setNewTask] = useState({
     text: "",
     description: "",
@@ -114,20 +116,35 @@ export default function Tasks() {
 
   const handleDeleteTask = async (taskId: string) => {
     const backup = tasks.find(t => t.id === taskId);
-    setTasks(tasks.filter(t => t.id !== taskId));
+    if (!backup) return;
+    setDeletingId(taskId);
 
-    toast("Task deleted", {
-      action: {
-        label: "Undo",
-        onClick: async () => {
-          if (!backup) return;
-          const res = await api.post("/google/tasks", backup);
-          setTasks(prev => [res.data, ...prev]);
+    try {
+      await api.delete(`/google/tasks/${taskId}`);
+
+      setTasks(prev => prev.filter(t => t.id !== taskId));
+
+      toast("Task deleted", {
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            try {
+              const res = await api.post("/google/tasks", {
+                title: backup.text,
+                notes: backup.description,
+              });
+              fetchTasks();
+            } catch {
+              toast.error("Failed to restore task");
+            }
+          },
         },
-      },
-    });
-
-    await api.delete(`/google/tasks/${taskId}`);
+      });
+    } catch (error) {
+      toast.error("Could not delete task");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
 
@@ -136,16 +153,30 @@ export default function Tasks() {
       toast.error("Task name is required");
       return;
     }
-
+    setIsCreating(true);
     const toastId = toast.loading("Creating task...");
-
     try {
       const res = await api.post("/google/tasks", newTask);
-      setTasks(prev => [res.data, ...prev]);
+
+      const createdTaskFromApi = res.data?.data || res.data;
+      const mappedTask: Task = {
+        id: createdTaskFromApi.id,
+        text: createdTaskFromApi.title || newTask.text,
+        description: createdTaskFromApi.notes || newTask.description,
+        done: false,
+        priority: newTask.priority,
+        dueDate: newTask.dueDate,
+        category: newTask.category,
+      };
+
+      setTasks(prev => [mappedTask, ...prev]);
       setIsNewTaskOpen(false);
+      setNewTask({ text: "", description: "", priority: "medium", dueDate: "", category: "Work" });
       toast.success("Task created 🎉", { id: toastId });
-    } catch {
+    } catch (error) {
       toast.error("Failed to create task", { id: toastId });
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -170,7 +201,7 @@ export default function Tasks() {
           </h1>
           <p className="text-muted-foreground">{pendingCount} pending, {completedCount} completed</p>
         </div>
-        <Button className="iris-glow gap-2 btn-animated" onClick={() => setIsNewTaskOpen(true)}>
+        <Button className="iris-glow gap-2 btn-animated hover:cursor-pointer" onClick={() => setIsNewTaskOpen(true)}>
           <Plus className="w-4 h-4" />
           New Task
         </Button>
@@ -227,7 +258,7 @@ export default function Tasks() {
               key={category}
               variant={filterCategory === category ? "secondary" : "ghost"}
               size="sm"
-              className="btn-animated text-xs sm:text-sm"
+              className="btn-animated text-xs sm:text-sm hover:cursor-pointer"
               onClick={() => setFilterCategory(category)}
             >
               {category}
@@ -259,7 +290,7 @@ export default function Tasks() {
                 <div className="flex items-start gap-2 sm:gap-3 flex-nowrap">
                   <button
                     onClick={(e) => { e.stopPropagation(); handleToggleTask(task.id); }}
-                    className={`w-5 h-5 flex-shrink-0 rounded border transition-all mt-0.5 ${task.done
+                    className={`w-5 h-5 flex-shrink-0 rounded border transition-all mt-0.5 hover:cursor-pointer ${task.done
                       ? 'bg-primary border-primary'
                       : 'border-muted-foreground hover:border-primary'
                       } flex items-center justify-center`}
@@ -291,10 +322,18 @@ export default function Tasks() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 flex-shrink-0"
-                    onClick={(e) => { e.stopPropagation(); handleDeleteTask(task.id); }}
+                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 flex-shrink-0 hover:cursor-pointer"
+                    disabled={deletingId === task.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteTask(task.id);
+                    }}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {deletingId === task.id ? (
+                      <div className="h-4 w-4 border-2 border-red-500/30 border-t-red-500 rounded-full animate-spin" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
                   </Button>
                 </div>
               </div>
@@ -330,7 +369,7 @@ export default function Tasks() {
                 <div className="flex items-start gap-3 flex-nowrap">
                   <button
                     onClick={(e) => { e.stopPropagation(); handleToggleTask(task.id); }}
-                    className="w-5 h-5 flex-shrink-0 rounded border bg-primary border-primary flex items-center justify-center mt-0.5"
+                    className="w-5 h-5 flex-shrink-0 rounded border bg-primary border-primary flex items-center justify-center mt-0.5 hover:cursor-pointer"
                   >
                     <span className="text-xs text-primary-foreground">✓</span>
                   </button>
@@ -356,7 +395,7 @@ export default function Tasks() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 flex-shrink-0"
+                    className="!text-red-500 hover:!text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 flex-shrink-0 hover:cursor-pointer"
                     onClick={(e) => { e.stopPropagation(); handleDeleteTask(task.id); }}
                   >
                     <Trash2 className="w-4 h-4" />
@@ -437,8 +476,15 @@ export default function Tasks() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsNewTaskOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateTask} className="iris-glow">Create Task</Button>
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setIsNewTaskOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreateTask} className="iris-glow hover:cursor-pointer">
+              {isCreating ? (
+                <div className="flex items-center gap-2">
+                  <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Creating...
+                </div>
+              ) : "Create Task"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -481,14 +527,14 @@ export default function Tasks() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSelectedTask(null)}>Close</Button>
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setSelectedTask(null)}>Close</Button>
             {selectedTask && (
               <Button
                 onClick={() => {
                   handleToggleTask(selectedTask.id);
                   setSelectedTask(null);
                 }}
-                className="iris-glow"
+                className="iris-glow hover:cursor-pointer"
               >
                 {selectedTask.done ? "Mark as Pending" : "Mark as Complete"}
               </Button>
