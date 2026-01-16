@@ -8,12 +8,13 @@ import { Checkbox } from "../components/ui/checkbox";
 import { IrisLogo } from "../components/iris/IrisLogo";
 import { GlassCard } from "../components/iris/GlassCard";
 // Auth Context ko import kiya
-import { useAuth } from "../contexts/AuthContext"; 
+import { useAuth } from "../contexts/AuthContext";
+import { Toaster } from "sonner";
 
 export default function Login() {
   const [consent, setConsent] = useState<boolean>(false);
   const router = useRouter();
-  
+
   // Auth context se functions nikale
   const { loginWithGoogle, loginWithPipedrive, isAuthenticated, loading } = useAuth();
 
@@ -37,6 +38,28 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Background effects - NO CHANGE */}
       <div className="absolute inset-0 bg-grid-pattern opacity-20" />
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary/5 rounded-full blur-3xl" />

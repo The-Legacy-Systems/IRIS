@@ -12,6 +12,7 @@ import api from "../lib/api";
 import { Send, Plus, MoreVertical, Mic, MicOff } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import PageLoader from "../components/PageLoader";
+import { Toaster } from "sonner";
 
 interface Conversation {
   id: string;
@@ -214,6 +215,28 @@ export default function Chat() {
   return (
     <>
       <Layout fullWidth>
+        <Toaster
+          position="top-right"
+          theme="dark"
+          duration={2000}
+          richColors
+          expand={false}
+          toastOptions={{
+            style: {
+              background: 'rgba(255, 255, 255, 0.03)',
+              backdropFilter: 'blur(15px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+              border: '1px solid rgba(168, 85, 247, 0.2)',
+              borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+              color: '#efeff1',
+              fontSize: '13px',
+              letterSpacing: '0.02em',
+              borderRadius: '12px',
+              boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+              padding: '12px 20px',
+            },
+          }}
+        />
         <div className="flex h-screen">
 
           {/* SIDEBAR */}

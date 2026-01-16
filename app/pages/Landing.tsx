@@ -16,6 +16,7 @@ import {
   Sparkles
 } from "lucide-react";
 import Link from "next/link";
+import { Toaster } from "sonner";
 
 const features = [
   {
@@ -56,16 +57,41 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Background effects */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-primary/5 rounded-full blur-3xl" />
       <div className="absolute bottom-0 right-0 w-[600px] h-[400px] bg-accent/5 rounded-full blur-3xl" />
 
       {/* Animated Background Orbs - Full Page */}
-      <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none">
-        <div className="absolute top-[20%] left-[15%] w-[600px] h-[600px] bg-primary/30 rounded-full blur-3xl animate-orb-1" />
-        <div className="absolute top-[25%] right-[15%] w-[700px] h-[700px] bg-accent/30 rounded-full blur-3xl animate-orb-2" />
-        <div className="absolute bottom-[25%] left-[25%] w-[550px] h-[550px] bg-primary/25 rounded-full blur-3xl animate-orb-3" />
-        <div className="absolute bottom-[30%] right-[25%] w-[500px] h-[500px] bg-accent/25 rounded-full blur-3xl animate-orb-4" />
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-[20%] left-[15%] w-[600px] h-[600px] bg-primary/30 rounded-full blur-3xl animate-orb-1"></div>
+
+        <div className="absolute top-[25%] right-[15%] w-[700px] h-[700px] bg-accent/30 rounded-full blur-3xl animate-orb-2"></div>
+
+        <div className="absolute bottom-[25%] left-[25%] w-[550px] h-[550px] bg-primary/25 rounded-full blur-3xl animate-orb-3"></div>
+
+        <div className="absolute bottom-[30%] right-[25%] w-[500px] h-[500px] bg-accent/25 rounded-full blur-3xl animate-orb-4"></div>
       </div>
 
       {/* Hero Section with Header */}
@@ -92,29 +118,29 @@ export default function Landing() {
         {/* Hero Content */}
         <div className="relative z-10 px-4 sm:px-6 flex items-center justify-center" style={{ minHeight: 'calc(100vh - 80px)' }}>
           <div className="max-w-7xl mx-auto text-center w-full py-8 sm:py-12 relative z-10">
-          <div className="flex justify-center mb-6 sm:mb-8">
-            <IrisLogo size="xl" />
+            <div className="flex justify-center mb-6 sm:mb-8">
+              <IrisLogo size="xl" />
+            </div>
+
+            <h1 className="font-display text-3xl sm:text-5xl md:text-7xl font-bold mb-4 sm:mb-6 text-gradient px-2" style={{ lineHeight: '1.2', paddingBottom: '0.1em' }}>
+              IRIS AI Agent
+            </h1>
+
+            <p className="text-base sm:text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-6 sm:mb-10 animate-fade-in px-4" style={{ animationDelay: "0.1s" }}>
+              Your intelligent assistant that seamlessly integrates with Google Workspace
+              and Pipedrive to supercharge your productivity
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in px-4" style={{ animationDelay: "0.2s" }}>
+              <Link href="/login">
+                <Button size="lg" className="iris-glow text-base sm:text-lg px-6 sm:px-8 py-4 sm:py-6 group transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:shadow-primary/60 active:scale-95 w-full sm:w-auto">
+                  <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:animate-pulse group-hover:rotate-12 transition-transform" />
+                  Start Using IRIS
+                  <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-2 group-hover:translate-x-2 transition-transform" />
+                </Button>
+              </Link>
+            </div>
           </div>
-
-          <h1 className="font-display text-3xl sm:text-5xl md:text-7xl font-bold mb-4 sm:mb-6 text-gradient px-2" style={{ lineHeight: '1.2', paddingBottom: '0.1em' }}>
-            IRIS AI Agent
-          </h1>
-
-          <p className="text-base sm:text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-6 sm:mb-10 animate-fade-in px-4" style={{ animationDelay: "0.1s" }}>
-            Your intelligent assistant that seamlessly integrates with Google Workspace
-            and Pipedrive to supercharge your productivity
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in px-4" style={{ animationDelay: "0.2s" }}>
-            <Link href="/login">
-              <Button size="lg" className="iris-glow text-base sm:text-lg px-6 sm:px-8 py-4 sm:py-6 group transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:shadow-primary/60 active:scale-95 w-full sm:w-auto">
-                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:animate-pulse group-hover:rotate-12 transition-transform" />
-                Start Using IRIS
-                <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-2 group-hover:translate-x-2 transition-transform" />
-              </Button>
-            </Link>
-          </div>
-        </div>
         </div>
       </section>
 

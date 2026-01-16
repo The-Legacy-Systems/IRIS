@@ -8,7 +8,7 @@ import { Input } from "../components/ui/input";
 import { Sheet, Plus, Search, Trash2, Edit, Eye, Clock, Download, Table, Save, Upload, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../components/ui/dialog";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { useEffect } from "react";
 import api from "../lib/api";
 
@@ -20,6 +20,7 @@ interface Spreadsheet {
   lastEdited: string;
   data: string[][];
   values?: string[][];
+  webViewLink?: string; // Ye line add karein agar nahi hai
 }
 
 
@@ -50,6 +51,20 @@ export default function GoogleSheets() {
   useEffect(() => {
     fetchSheets();
   }, []);
+
+  const handleView = (sheet: Spreadsheet) => {
+    // Agar backend se direct link aa raha hai
+    if (sheet.webViewLink) {
+      window.open(sheet.webViewLink, '_blank', 'noopener,noreferrer');
+    }
+    // Agar link nahi hai, to ID se manual link generate karein
+    else if (sheet.id) {
+      const manualLink = `https://docs.google.com/spreadsheets/d/${sheet.id}`;
+      window.open(manualLink, '_blank', 'noopener,noreferrer');
+    } else {
+      toast.error("Link not found for this spreadsheet");
+    }
+  };
 
   const fetchSheets = async () => {
     setIsLoading(true);
@@ -154,8 +169,7 @@ export default function GoogleSheets() {
   };
 
   const openView = (sheet: Spreadsheet) => {
-    setSelectedSheet(sheet);
-    setIsViewOpen(true);
+    handleView(sheet); // Ab modal khulne ki jagah redirect karega
   };
 
   const openEdit = (sheet: Spreadsheet) => {
@@ -284,6 +298,28 @@ export default function GoogleSheets() {
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Header */}
       <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <div>
@@ -329,18 +365,7 @@ export default function GoogleSheets() {
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-semibold truncate max-w-[150px] sm:max-w-[200px]">{sheet.name}</h3>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Clock className="w-3 h-3" />
-                      {sheet.lastEdited}
-                    </div>
                   </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4">
-                <div className="flex items-center gap-1">
-                  <Table className="w-4 h-4" />
-                  {sheet.rows} rows × {sheet.columns} cols
                 </div>
               </div>
 
@@ -363,10 +388,11 @@ export default function GoogleSheets() {
 
               <div className="flex items-center justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity pt-3 border-t border-border/50">
                 {/* View Button */}
+                {/* View Button */}
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => openView(sheet)}
+                  onClick={() => handleView(sheet)} // Check karein handleView hi call ho raha ho
                   className="hover:cursor-pointer text-iris-warning hover:text-iris-warning hover:bg-iris-warning/10"
                 >
                   <Eye className="w-4 h-4" />

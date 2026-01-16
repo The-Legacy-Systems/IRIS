@@ -35,7 +35,7 @@ import {
 } from "../components/ui/select";
 import { cn } from "../lib/utils";
 import api from "../lib/api";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 
 interface CalendarEvent {
   id: string;                       // event.id from Google Calendar
@@ -66,7 +66,7 @@ const months = ["January", "February", "March", "April", "May", "June", "July", 
 
 export default function GoogleCalendar() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [currentDate, setCurrentDate] = useState(new Date(2024, 11, 21)); // December 2024
+  const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"month" | "week" | "day">("week");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -254,14 +254,14 @@ export default function GoogleCalendar() {
   const openEdit = (event: CalendarEvent) => {
     setSelectedEvent(event);
 
-    const start = event.start.dateTime || event.start.date;
+    const start = event.start?.dateTime || event.start?.date;
     const end = event.end?.dateTime || event.end?.date;
 
     setFormData({
       title: event.summary,
       description: event.description || "",
-      date: start.split("T")[0],
-      startTime: start.split("T")[1]?.slice(0, 5) || "",
+      date: start?.split("T")[0] || "",
+      startTime: start?.split("T")[1]?.slice(0, 5) || "",
       endTime: end?.split("T")[1]?.slice(0, 5) || "",
       location: event.location || "",
       attendees: event.attendees?.map(a => a.email).join(", ") || "",
@@ -286,7 +286,10 @@ export default function GoogleCalendar() {
   };
 
   const checkAvailability = (date: string) => {
-    const dayEvents = events.filter(event => event.date === date);
+    const dayEvents = events.filter(event => {
+      const eventStart = event.start?.dateTime || event.start?.date;
+      return eventStart && eventStart.split('T')[0] === date;
+    });
     const timeSlots = [];
 
     // Generate time slots from 9 AM to 6 PM
@@ -298,23 +301,43 @@ export default function GoogleCalendar() {
 
       // Check if slot overlaps with any event
       const isBusy1 = dayEvents.some(event => {
+        const eventStart = event.start?.dateTime || event.start?.date;
+        const eventEnd = event.end?.dateTime || event.end?.date;
+        const eventStartTime = eventStart?.split('T')[1]?.slice(0, 5) || '';
+        const eventEndTime = eventEnd?.split('T')[1]?.slice(0, 5) || '';
         // Slot is busy if it overlaps with the event
-        return (slotStart < event.endTime && slotEnd > event.startTime);
+        return (slotStart < eventEndTime && slotEnd > eventStartTime);
       });
       const isBusy2 = dayEvents.some(event => {
+        const eventStart = event.start?.dateTime || event.start?.date;
+        const eventEnd = event.end?.dateTime || event.end?.date;
+        const eventStartTime = eventStart?.split('T')[1]?.slice(0, 5) || '';
+        const eventEndTime = eventEnd?.split('T')[1]?.slice(0, 5) || '';
         // Slot is busy if it overlaps with the event
-        return (slotStart30 < event.endTime && slotEnd30 > event.startTime);
+        return (slotStart30 < eventEndTime && slotEnd30 > eventStartTime);
       });
 
       timeSlots.push({
         time: slotStart + ' - ' + slotEnd,
         available: !isBusy1,
-        event: isBusy1 ? dayEvents.find(e => slotStart < e.endTime && slotEnd > e.startTime) : null
+        event: isBusy1 ? dayEvents.find(e => {
+          const eventStart = e.start?.dateTime || e.start?.date;
+          const eventEnd = e.end?.dateTime || e.end?.date;
+          const eventStartTime = eventStart?.split('T')[1]?.slice(0, 5) || '';
+          const eventEndTime = eventEnd?.split('T')[1]?.slice(0, 5) || '';
+          return slotStart < eventEndTime && slotEnd > eventStartTime;
+        }) : null
       });
       timeSlots.push({
         time: slotStart30 + ' - ' + slotEnd30,
         available: !isBusy2,
-        event: isBusy2 ? dayEvents.find(e => slotStart30 < e.endTime && slotEnd30 > e.startTime) : null
+        event: isBusy2 ? dayEvents.find(e => {
+          const eventStart = e.start?.dateTime || e.start?.date;
+          const eventEnd = e.end?.dateTime || e.end?.date;
+          const eventStartTime = eventStart?.split('T')[1]?.slice(0, 5) || '';
+          const eventEndTime = eventEnd?.split('T')[1]?.slice(0, 5) || '';
+          return slotStart30 < eventEndTime && slotEnd30 > eventStartTime;
+        }) : null
       });
     }
 
@@ -326,6 +349,28 @@ export default function GoogleCalendar() {
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Header */}
       <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <div>
@@ -397,20 +442,27 @@ export default function GoogleCalendar() {
                     <p className="text-lg font-bold">{day.getDate()}</p>
                   </div>
                   <div className="space-y-1">
-                    {dayEvents.map(event => {
-                      const startTime = event.start.dateTime || event.start.date;
-                      return (
-                        <div
-                          key={event.id}
-                          onClick={() => openEdit(event)}
-                          className={`p-2 rounded text-xs cursor-pointer hover:opacity-80 transition-opacity ${getColorClass(event.color || "default")} text-white`}
-                        >
-                          <p className="font-medium truncate">{event.summary}</p>
-                          <p className="opacity-80">{startTime}</p>
-                        </div>
-                      );
-                    })}
+{dayEvents.map(event => {
+  const startStr = event.start.dateTime || event.start.date;
+  // Time formatting logic:
+  const displayTime = startStr ? new Date(startStr).toLocaleTimeString([], { 
+    hour: '2-digit', 
+    minute: '2-digit',
+    hour12: true // AM/PM ke liye
+  }) : "";
 
+  return (
+    <div
+      key={event.id}
+      onClick={() => openEdit(event)}
+      className={`p-2 rounded text-xs cursor-pointer hover:opacity-80 transition-opacity ${getColorClass(event.colorId || "default")} text-white`}
+    >
+      <p className="font-medium truncate">{event.summary}</p>
+      {/* Ab displayTime use karein jo clean dikhega */}
+      <p className="opacity-80">{displayTime}</p>
+    </div>
+  );
+})}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -458,9 +510,9 @@ export default function GoogleCalendar() {
                       <div
                         key={event.id}
                         onClick={(e) => { e.stopPropagation(); openEdit(event); }}
-                        className={`text-[10px] px-1 py-0.5 rounded truncate ${getColorClass(event.color)} text-white`}
+                        className={`text-[10px] px-1 py-0.5 rounded truncate ${getColorClass(event.colorId || "default")} text-white`}
                       >
-                        {event.title}
+                        {event.summary}
                       </div>
                     ))}
                     {dayEvents.length > 2 && (
@@ -630,7 +682,7 @@ export default function GoogleCalendar() {
           </div>
           <DialogFooter>
             <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-            <Button cla onClick={handleCreate} className="iris-glow hover:cursor-pointer">Create Event</Button>
+            <Button onClick={handleCreate} className="iris-glow hover:cursor-pointer">Create Event</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -766,7 +818,7 @@ export default function GoogleCalendar() {
                         </div>
                         {!slot.available && slot.event && (
                           <div className="text-xs mt-1 opacity-80">
-                            {slot.event.title}
+                            {slot.event.summary}
                           </div>
                         )}
                       </div>

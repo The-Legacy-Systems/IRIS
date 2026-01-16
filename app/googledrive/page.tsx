@@ -30,7 +30,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "../components/ui/dialog";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { pageLoadAnimations } from '../animations';
 import api from "../lib/api";
 
@@ -62,6 +62,7 @@ export default function GoogleDrive() {
   const [isUploading, setIsUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [hoveredRow, setHoveredRow] = useState<string | null>(null);
 
   // Fetch Files Function
   const fetchFiles = async (parentId: string | null = null) => {
@@ -226,6 +227,53 @@ export default function GoogleDrive() {
     }
   };
 
+  // Download Functionality
+  const handleDownload = async (file: DriveFile) => {
+    try {
+      toast.info(`Preparing ${file.name}...`);
+
+      // Hum window.open ya link tag use karenge taaki browser download handle kare
+      const downloadUrl = `/api/google/drive/download?fileId=${file.id}&fileName=${encodeURIComponent(file.name)}`;
+
+      // Hidden anchor element create karke click karwana sabse safe method hai
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', file.name);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      toast.success("Download started!");
+    } catch (err) {
+      console.error("Download failed", err);
+      toast.error("Could not download file");
+    }
+  };
+
+  // Share Functionality (Public Link Copy)
+  const handleShare = async (file: DriveFile) => {
+    try {
+      // Yahan prompt le rahe hain kyunki backend ko emailAddress chahiye
+      const emailToShareWith = prompt("Enter the email address to share with:");
+      if (!emailToShareWith) return;
+
+      const { data } = await api.post(`/google/drive/share`, {
+        fileId: file.id,
+        emailAddress: emailToShareWith,
+        role: 'reader'
+      });
+
+      if (data.success) {
+        // Clipboard par link copy karein (webViewLink backend se aa raha hai)
+        const shareLink = data.file.webViewLink;
+        await navigator.clipboard.writeText(shareLink);
+        toast.success(`Access granted to ${emailToShareWith} & link copied!`);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to share file");
+    }
+  };
+
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
@@ -236,6 +284,28 @@ export default function GoogleDrive() {
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Header */}
       <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -309,6 +379,7 @@ export default function GoogleDrive() {
       </div>
 
       {/* Files Content */}
+      {/* Files Content */}
       <IrisCard contentClassName="p-0 min-h-[400px]" delay={3} hover={false} fullHeight={false}>
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20">
@@ -328,28 +399,75 @@ export default function GoogleDrive() {
                     <th className="px-6 py-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
+                {/* List View Table Body */}
                 <tbody className="divide-y divide-border/30">
                   {filteredFiles.map((file) => (
                     <tr
                       key={file.id}
-                      className="group cursor-pointer bg-transparent hover:bg-secondary/30"
+                      className="cursor-pointer bg-transparent hover:bg-white/[0.04] transition-colors duration-75 relative group"
                       style={{ height: "56px" }}
                       onClick={() => handleFileClick(file)}
+                      onMouseEnter={() => setHoveredRow(file.id)}
+                      onMouseLeave={() => setHoveredRow(null)}
                     >
+                      {/* Name Column */}
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           {getFileIcon(file.type)}
-                          <span className="text-sm font-medium truncate max-w-[200px]">{file.name}</span>
+                          <span className="text-sm font-medium truncate max-w-[200px]">
+                            {file.name}
+                          </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground hidden md:table-cell">{file.size}</td>
-                      <td className="px-6 py-4 text-sm text-muted-foreground hidden sm:table-cell">{file.modified}</td>
+
+                      {/* Size Column */}
+                      <td className="px-6 py-4 text-sm text-muted-foreground hidden md:table-cell">
+                        {file.size}
+                      </td>
+
+                      {/* Modified Column */}
+                      <td className="px-6 py-4 text-sm text-muted-foreground hidden sm:table-cell">
+                        {file.modified}
+                      </td>
+
+                      {/* Actions Column */}
                       <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="sm" onClick={() => handleDelete(file)} className="text-red-500 hover:bg-red-500/10 h-8 w-8 p-0 hover:cursor-pointer">
+                        <div
+                          className={`flex justify-end gap-2 transition-opacity duration-75 ${hoveredRow === file.id ? "opacity-100 visible" : "opacity-0 invisible"
+                            }`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {file.type !== "folder" && (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDownload(file)}
+                                className="text-primary hover:bg-primary/10 h-8 w-8 p-0"
+                              >
+                                <Download className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleShare(file)}
+                                className="text-emerald-500 hover:bg-emerald-500/10 h-8 w-8 p-0"
+                              >
+                                <Share2 className="w-4 h-4" />
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(file)}
+                            className="text-red-500 hover:bg-red-500/10 h-8 w-8 p-0"
+                          >
                             {deletingId === file.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" /> // Spinner yahan dikhega
-                            ) : (<Trash2 className="w-4 h-4" />)}
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
                           </Button>
                         </div>
                       </td>
@@ -359,14 +477,24 @@ export default function GoogleDrive() {
               </table>
             </div>
           ) : (
-            /* Grid View */
+            /* Grid View - Yahan bhi group add kiya hai */
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 p-6">
               {filteredFiles.map((file) => (
                 <div
                   key={file.id}
-                  className="p-4 rounded-xl border border-border/50 bg-secondary/20 hover:border-accent/50 hover:bg-secondary/40 transition-all cursor-pointer text-center group"
+                  // UPDATE: 'group' class hamesha map ke pehle element par rakhein
+                  className="relative group p-4 rounded-xl border border-border/50 bg-secondary/20 hover:border-accent/50 hover:bg-secondary/40 transition-all cursor-pointer text-center"
                   onClick={() => handleFileClick(file)}
                 >
+                  <div
+                    className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Button variant="ghost" size="sm" onClick={() => handleDelete(file)} className="h-7 w-7 p-0 text-red-500">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+
                   <div className="mb-3 flex justify-center">{getFileIcon(file.type)}</div>
                   <p className="text-xs font-medium truncate mb-1">{file.name}</p>
                   <p className="text-[10px] text-muted-foreground">{file.size || file.modified}</p>

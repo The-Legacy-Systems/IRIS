@@ -17,7 +17,8 @@ import {
   Plus,
   X,
   Send,
-  Paperclip
+  Paperclip,
+  Loader2
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -27,7 +28,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "../components/ui/dialog";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { Textarea } from "../components/ui/textarea";
 
 interface Email {
@@ -49,9 +50,14 @@ export default function Gmail() {
   const [composeData, setComposeData] = useState({ to: "", subject: "", body: "" });
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isSending, setIsSending] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isForwardOpen, setIsForwardOpen] = useState(false);
+  const [forwardEmail, setForwardEmail] = useState(""); // Receiver's email
 
   useEffect(() => {
     const fetchEmails = async () => {
+      setLoading(true);
       try {
         const res = await fetch("/api/google/gmail", {
           method: "POST",
@@ -84,6 +90,17 @@ export default function Gmail() {
 
     return from.includes(query) || subject.includes(query);
   });
+
+  const handleForwardClick = () => {
+    if (!selectedEmail) return;
+
+    setComposeData({
+      to: "",
+      subject: `Fwd: ${selectedEmail.subject}`,
+      body: `\n\n---------- Forwarded message ----------\nFrom: ${selectedEmail.from}\nDate: ${selectedEmail.time}\nSubject: ${selectedEmail.subject}\n\n${selectedEmail.body}`
+    });
+    setIsForwardOpen(true);
+  };
 
   const handleEmailClick = async (email: Email) => {
     setSelectedEmail(email);
@@ -157,6 +174,7 @@ export default function Gmail() {
   const handleSendEmail = async () => {
     if (!composeData.to || !composeData.subject) return;
 
+    setIsSending(true);
     try {
       const res = await fetch("/api/google/gmail", {
         method: "POST",
@@ -167,20 +185,25 @@ export default function Gmail() {
         }),
       });
       if (res.ok) {
-        const sentEmail = await res.json(); // Backend se sent email object lein
-        setEmails([sentEmail, ...emails]); // Foran list mein add karein
+        const sentEmail = await res.json();
+        // setEmails([sentEmail, ...emails]);
+
         setIsComposeOpen(false);
+        setIsForwardOpen(false);
         setComposeData({ to: "", subject: "", body: "" });
         toast.success("Message sent");
       }
     } catch (error) {
       toast.error("Network error");
+    } finally {
+      setIsSending(false);
     }
   };
   // 2. Real Deleting from Database
   const handleDelete = async (id?: string) => {
     if (!id) return; // Guard clause
 
+    setDeletingId(id);
     try {
       const response = await fetch(`/api/emails/${id}`, { method: 'DELETE' });
       if (response.ok) {
@@ -190,6 +213,8 @@ export default function Gmail() {
       }
     } catch (err) {
       toast.error("Database sync failed");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -205,10 +230,32 @@ export default function Gmail() {
 
 
 
-  const unreadCount = emails.filter(e => e.unread).length;
+const unreadCount = (emails || []).filter(e => e?.unread).length;
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       <PageLoader isVisible={loading} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 animate-fade-in">
@@ -229,15 +276,16 @@ export default function Gmail() {
       <div className="mb-4 sm:mb-6 animate-fade-in" style={{ animationDelay: "0.1s" }}>
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-<Input
-  id="gmail-search-input" // Unique ID di
-  name="gmail-search"     // Name diya
-  autoComplete="off"      // Auto-fill band kiya
-  placeholder="Search emails..."
-  className="pl-10 bg-secondary/50 border-border/50"
-  value={searchQuery}
-  onChange={(e) => setSearchQuery(e.target.value)}
-/>
+          <Input
+            id="gmail-search-query-field" // Unique ID
+            name="q"                      // Google standard search name
+            type="search"                 // Browser ko batayein ke ye search field hai
+            autoComplete="off"            // Auto-fill rokne ke liye
+            placeholder="Search emails..."
+            className="pl-10 bg-secondary/50 border-border/50"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
       </div>
 
@@ -293,7 +341,7 @@ export default function Gmail() {
                         </div>
                         <div className="flex flex-col">
                           <span className={`text-xs truncate max-w-[100px] transition-colors ${email.unread ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>
-                            {email.from.split('<')[0].trim()}
+                            {email.from?.split('<')[0]?.trim() || "Unknown Sender"}
                           </span>
                         </div>
                       </div>
@@ -419,6 +467,7 @@ export default function Gmail() {
                     variant="outline"
                     size="sm"
                     className="gap-2 border-border/50 hover:border-accent/30 hover:cursor-pointer"
+                    onClick={handleForwardClick}
                   >
                     <Forward className="w-4 h-4" />
                     Forward
@@ -433,15 +482,6 @@ export default function Gmail() {
                     onClick={() => handleArchive(selectedEmail)}
                   >
                     <Archive className="w-4 h-4" />
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2 border-red-500/20 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 hover:border-red-500/50 transition-all"
-                    onClick={() => handleDelete(selectedEmail.id)}
-                  >
-                    <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>
               </div>
@@ -503,14 +543,80 @@ export default function Gmail() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" className="gap-2 hover:cursor-pointer">
               <Paperclip className="w-4 h-4" />
               Attach
             </Button>
-            <Button variant="outline" onClick={() => setIsComposeOpen(false)}>Cancel</Button>
-            <Button onClick={handleSendEmail} className="iris-glow gap-2">
-              <Send className="w-4 h-4" />
-              Send
+            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => setIsComposeOpen(false)}>Cancel</Button>
+            <Button onClick={handleSendEmail} className="iris-glow gap-2 hover:cursor-pointer">
+              {isSending ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Sending...
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  Send
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Forward Email Dialog */}
+      <Dialog open={isForwardOpen} onOpenChange={setIsForwardOpen}>
+        <DialogContent className="bg-card border-border max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-accent">
+              <Forward className="w-5 h-5" />
+              Forward Transmission
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-medium mb-2 block text-muted-foreground uppercase tracking-wider">Forward To</label>
+              <Input
+                name="forward-recipient" // Unique name
+                placeholder="recipient@example.com"
+                value={composeData.to}
+                onChange={(e) => setComposeData({ ...composeData, to: e.target.value })}
+                className="bg-secondary/50 border-accent/20 focus:border-accent"
+              />
+            </div>
+            <div className="opacity-70">
+              <label className="text-xs font-medium mb-2 block text-muted-foreground">Subject</label>
+              <Input
+                disabled
+                value={composeData.subject}
+                className="bg-secondary/30 border-none cursor-not-allowed"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium mb-2 block text-muted-foreground">Message Content</label>
+              <Textarea
+                value={composeData.body}
+                onChange={(e) => setComposeData({ ...composeData, body: e.target.value })}
+                className="bg-secondary/50 min-h-[150px] text-xs font-mono"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsForwardOpen(false)} className="hover:cursor-pointer">
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSendEmail}
+              disabled={isSending || !composeData.to}
+              className="iris-glow gap-2 hover:cursor-pointer"
+            >
+              {isSending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              Forward Message
             </Button>
           </DialogFooter>
         </DialogContent>

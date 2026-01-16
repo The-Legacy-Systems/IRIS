@@ -16,6 +16,7 @@ import { useState, useEffect, useRef } from "react";
 import { cn } from "../lib/utils";
 import api from "../lib/api";
 import { useAuth } from "../contexts/AuthContext"; // Auth context import kiya
+import { Toaster } from "sonner";
 
 function SettingsSectionWithReveal({ children, index }: { children: React.ReactNode, index: number }) {
   const { elementRef, isVisible } = useScrollReveal({
@@ -67,7 +68,7 @@ export default function Settings() {
     }] : [])
   ];
 
-useEffect(() => {
+  useEffect(() => {
     const fetchSettings = async () => {
       try {
         const res = await api.get("/profilesetting");
@@ -143,6 +144,28 @@ useEffect(() => {
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">Settings</h1>
         <p className="text-muted-foreground">Manage your account and preferences</p>

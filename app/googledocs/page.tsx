@@ -9,7 +9,7 @@ import { Textarea } from "../components/ui/textarea";
 import { FileText, Plus, Search, Trash2, Edit, Eye, Clock, User, FilePlus, FileEdit, Upload, FileDown, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from "../components/ui/dialog";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import api from "../lib/api";
 import { title } from "process";
 
@@ -60,18 +60,32 @@ export default function GoogleDocs() {
     fetchDocs();
   }, []);
 
-  const fetchDocs = async () => {
-    setIsLoading(true);
-    try {
-      const { data } = await api.get('/google/docs/list');
-      console.log("the response data", data)
-      setDocs(Array.isArray(data) ? data : data.files ?? []);
-    } catch (error) {
-      toast.error("Failed to load documents");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+const fetchDocs = async () => {
+  setIsLoading(true);
+  try {
+    const { data } = await api.get('/google/docs/list');
+    const documents = Array.isArray(data) ? data : data.files ?? [];
+    
+    // Data ko format karein taaki modifiedTime 'lastEdited' mein chala jaye
+    const formattedDocs = documents.map((doc: any) => ({
+      ...doc,
+      id: doc.id,
+      name: doc.name || doc.title || 'Untitled',
+      content: doc.content || '',
+      // Agar API se modifiedTime aa raha hai toh use format karein, warna fallback
+      lastEdited: doc.modifiedTime 
+        ? new Date(doc.modifiedTime).toLocaleDateString() + ' ' + new Date(doc.modifiedTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+        : 'Unknown date',
+      owner: doc.owners?.[0]?.displayName || 'Me',
+    }));
+
+    setDocs(formattedDocs);
+  } catch (error) {
+    toast.error("Failed to load documents");
+  } finally {
+    setIsLoading(false);
+  }
+};
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = event.target.files;
@@ -309,6 +323,28 @@ export default function GoogleDocs() {
 
   return (
     <Layout>
+      <Toaster
+        position="top-right"
+        theme="dark"
+        duration={2000}
+        richColors
+        expand={false}
+        toastOptions={{
+          style: {
+            background: 'rgba(255, 255, 255, 0.03)',
+            backdropFilter: 'blur(15px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+            border: '1px solid rgba(168, 85, 247, 0.2)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+            color: '#efeff1',
+            fontSize: '13px',
+            letterSpacing: '0.02em',
+            borderRadius: '12px',
+            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+            padding: '12px 20px',
+          },
+        }}
+      />
       {/* Header */}
       <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <div>
@@ -356,7 +392,7 @@ export default function GoogleDocs() {
                     <h3 className="font-semibold truncate max-w-[150px] sm:max-w-[200px]">{doc.name}</h3>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Clock className="w-3 h-3" />
-                      {doc.lastEdited}
+                      <span>{doc.lastEdited}</span>
                     </div>
                   </div>
                 </div>
@@ -368,8 +404,6 @@ export default function GoogleDocs() {
 
               <div className="flex items-center justify-between pt-4 border-t border-border/50 mt-auto">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <User className="w-3 h-3" />
-                  {doc.owner}
                   {doc.shared && (
                     <span className="px-1.5 py-0.5 rounded bg-accent/10 text-accent">Shared</span>
                   )}
@@ -572,46 +606,59 @@ export default function GoogleDocs() {
 
       {/* View Dialog */}
       <Dialog open={isViewOpen} onOpenChange={(open) => { setIsViewOpen(open); if (!open) setViewSearchQuery(""); }}>
-        <DialogContent className="bg-card border-border max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-primary" />
-              {selectedDoc?.name}
+        <DialogContent className="bg-card border-border max-w-3xl w-[95vw] h-[85vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-6 border-b border-border/50">
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <FileText className="w-6 h-6 text-primary" />
+              <span className="truncate">{selectedDoc?.name}</span>
             </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <User className="w-4 h-4" />
-                {selectedDoc?.owner}
+
+            <div className="flex items-center gap-4 text-xs text-muted-foreground mt-2 font-mono">
+              <span className="flex items-center gap-1.5 bg-secondary/50 px-2 py-1 rounded">
+                <User className="w-3.5 h-3.5" />
+                {selectedDoc?.owner || "System"}
               </span>
-              <span className="flex items-center gap-1">
-                <Clock className="w-4 h-4" />
-                {selectedDoc?.lastEdited}
+              <span className="flex items-center gap-1.5 bg-secondary/50 px-2 py-1 rounded">
+                <Clock className="w-3.5 h-3.5" />
+                {selectedDoc?.lastEdited || "Recently edited"}
               </span>
             </div>
-            {/* Search in View */}
+          </DialogHeader>
+
+          {/* Search bar inside Modal */}
+          <div className="px-6 py-3 bg-secondary/20">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search in document..."
-                className="pl-10 bg-secondary/50 border-border/50"
+                placeholder="Find in document..."
+                className="pl-10 h-9 bg-background/50 border-border/50 focus:ring-accent/50"
                 value={viewSearchQuery}
                 onChange={(e) => setViewSearchQuery(e.target.value)}
               />
             </div>
-            <div className="p-4 rounded-lg bg-secondary/30 border border-border/50 min-h-[200px] max-h-[400px] overflow-y-auto">
-              <p
-                className="whitespace-pre-wrap"
+          </div>
+
+          {/* SCROLLABLE CONTENT AREA */}
+          <div className="flex-1 overflow-y-auto p-6 bg-black/20 custom-scrollbar">
+            {selectedDoc ? (
+              <div
+                className="prose prose-invert max-w-none text-slate-300 leading-relaxed text-sm sm:text-base selection:bg-accent/30"
                 dangerouslySetInnerHTML={{
-                  __html: highlightSearchText(selectedDoc?.content || "", viewSearchQuery)
+                  __html: highlightSearchText(selectedDoc.content || "", viewSearchQuery)
                 }}
               />
-            </div>
+            ) : (
+              <div className="h-full flex items-center justify-center">
+                <Loader2 className="w-8 h-8 animate-spin text-accent" />
+              </div>
+            )}
           </div>
-          <DialogFooter>
-            <Button className=" hover:cursor-pointer" variant="outline" onClick={() => { setIsViewOpen(false); setViewSearchQuery(""); }}>Close</Button>
-            <Button onClick={() => { setIsViewOpen(false); openEdit(selectedDoc!); }} className="gap-2 hover:cursor-pointer">
+
+          <DialogFooter className="p-4 border-t border-border/50 bg-card gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setIsViewOpen(false)} className="hover:cursor-pointer">
+              Close
+            </Button>
+            <Button onClick={() => { setIsViewOpen(false); openEdit(selectedDoc!); }} className="iris-glow gap-2 hover:cursor-pointer">
               <Edit className="w-4 h-4" />
               Edit Document
             </Button>

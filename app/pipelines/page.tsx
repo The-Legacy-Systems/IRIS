@@ -5,7 +5,7 @@ import { pageLoadAnimations } from '../animations';
 import { GlassCard } from "../components/iris/GlassCard";
 import { GlowBorderCard } from "../components/iris/GlowBorderCard";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast, Toaster } from "sonner";
 import { GitBranch, TrendingUp } from "lucide-react";
 import api from "../lib/api";
 import { PipedriveGuard } from "../contexts/PipedriveGuard";
@@ -26,7 +26,7 @@ export default function Pipelines() {
       try {
         setLoading(true);
         const res = await api.get("/pipedrive/pipelines");
-        
+
         // Data extraction safely
         const data = Array.isArray(res?.data?.data) ? res.data.data : [];
 
@@ -52,6 +52,28 @@ export default function Pipelines() {
   return (
     <PipedriveGuard>
       <Layout>
+        <Toaster
+          position="top-right"
+          theme="dark"
+          duration={2000}
+          richColors
+          expand={false}
+          toastOptions={{
+            style: {
+              background: 'rgba(255, 255, 255, 0.03)',
+              backdropFilter: 'blur(15px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(15px) saturate(180%)',
+              border: '1px solid rgba(168, 85, 247, 0.2)',
+              borderTop: '1px solid rgba(168, 85, 247, 0.4)',
+              color: '#efeff1',
+              fontSize: '13px',
+              letterSpacing: '0.02em',
+              borderRadius: '12px',
+              boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
+              padding: '12px 20px',
+            },
+          }}
+        />
         {/* Header - Wahi purane effects */}
         <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
           <div>
