@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Layout } from "../components/iris/Layout";
 import { pageLoadAnimations } from '../animations';
 import { useScrollReveal } from '../animations/useScrollReveal';
@@ -12,11 +13,10 @@ import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { User, Bot, Link2, Bell, Shield, Camera, Check, LogOut } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
 import { cn } from "../lib/utils";
 import api from "../lib/api";
-import { useAuth } from "../contexts/AuthContext"; // Auth context import kiya
-import { Toaster } from "sonner";
+import { useAuth } from "../contexts/AuthContext";
+import { toast, Toaster } from "sonner";
 
 function SettingsSectionWithReveal({ children, index }: { children: React.ReactNode, index: number }) {
   const { elementRef, isVisible } = useScrollReveal({
@@ -50,10 +50,12 @@ export default function Settings() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [notificationsPrefs, setNotificationsPrefs] = useState<any[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingAgent, setIsSavingAgent] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const connectedAccounts = [
+  // Memoized Accounts to prevent re-render loops
+  const connectedAccounts = useMemo(() => [
     {
       name: "Google Account",
       email: user?.email,
@@ -66,21 +68,23 @@ export default function Settings() {
       connected: true,
       color: "text-orange-500"
     }] : [])
-  ];
+  ], [user?.email, user?.pipedrive_connected]);
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchSettings = async () => {
       try {
         const res = await api.get("/profilesetting");
-        const data = res.data;
-        console.log(data)
+        if (!isMounted) return;
 
+        const data = res.data;
         setUserName(data.name || user?.name || "");
         setEmail(data.email || user?.email || "");
         setAgentName(data.agent_name || "");
         setAvatar(data.avatarUrl || user?.picture || null);
 
-        if (data.notificationsPrefs && data.notificationsPrefs.length > 0) {
+        if (data.notificationsPrefs?.length > 0) {
           setNotificationsPrefs(data.notificationsPrefs);
         } else {
           setNotificationsPrefs([
@@ -94,34 +98,31 @@ export default function Settings() {
     };
 
     if (user) fetchSettings();
+    return () => { isMounted = false; };
   }, [user]);
 
   const saveProfile = async () => {
+    setIsSaving(true);
     try {
       await api.put(`/profilesetting`, { name: userName, email, avatar });
-      alert("Profile updated successfully!");
+      toast.success("Profile updated successfully!");
     } catch (err) {
-      console.error("Error updating profile:", err);
+      toast.error("Error updating profile");
+    } finally {
+      setIsSaving(false);
     }
   };
 
+  // FIXED: Added missing saveAgentName function
   const saveAgentName = async () => {
+    setIsSavingAgent(true);
     try {
-      await api.put("/profilesetting", { agentName });
-      alert("AI Agent name updated!");
+      await api.put("/profilesetting", { agent_name: agentName });
+      toast.success("AI Agent name updated!");
     } catch (err) {
-      console.error("Error updating agent name:", err);
-    }
-  };
-
-  const toggleAccount = async (accountName: string, connect: boolean) => {
-    try {
-      await api.put(`/user/accounts/${accountName}`, { connect });
-      setConnectedAccounts(prev =>
-        prev.map(acc => acc.name === accountName ? { ...acc, connected: connect } : acc)
-      );
-    } catch (err) {
-      console.error("Error updating account:", err);
+      toast.error("Error updating agent name");
+    } finally {
+      setIsSavingAgent(false);
     }
   };
 
@@ -134,8 +135,9 @@ export default function Settings() {
       await api.put("/profilesetting", {
         notificationUpdate: { label, enabled: value }
       });
+      toast.success("Notification updated");
     } catch (err) {
-      console.error("Error updating notification preference:", err);
+      toast.error("Failed to update preference");
       setNotificationsPrefs(prev =>
         prev.map(n => n.label === label ? { ...n, enabled: !value } : n)
       );

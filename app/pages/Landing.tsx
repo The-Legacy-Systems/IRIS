@@ -5,6 +5,9 @@ import { IrisLogo } from "../components/iris/IrisLogo";
 import { GlassCard } from "../components/iris/GlassCard";
 import { GlowBorderCard } from "../components/iris/GlowBorderCard";
 import { useScrollReveal, scrollRevealAnimations } from "../animations";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "../contexts/AuthContext";
 import {
   MessageSquare,
   Mic,
@@ -54,6 +57,20 @@ const features = [
 export default function Landing() {
   const featuresReveal = useScrollReveal({ threshold: 0.2 });
   const ctaReveal = useScrollReveal({ threshold: 0.2 });
+  const { user, loading, isAuthenticated } = useAuth();
+  const router = useRouter();
+
+const handleActionClick = (e: React.MouseEvent) => {
+  e.preventDefault(); 
+
+  if (loading) return;
+
+  if (isAuthenticated) {
+    router.push("/dashboard");
+  } else {
+    router.push("/login");
+  }
+};
 
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
@@ -105,12 +122,10 @@ export default function Landing() {
               <span className="font-display text-lg sm:text-xl font-bold text-gradient">IRIS</span>
             </div>
             <div className="flex items-center gap-2 sm:gap-4">
-              <Link href="/login">
-                <Button size="sm" className="iris-glow-sm transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 sm:text-base text-sm">
+                <Button onClick={handleActionClick} size="sm" className="iris-glow-sm transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-primary/50 active:scale-95 sm:text-base text-sm">
                   Get Started
                   <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 ml-1 sm:ml-2 transition-transform group-hover:translate-x-1" />
                 </Button>
-              </Link>
             </div>
           </nav>
         </header>
@@ -132,13 +147,11 @@ export default function Landing() {
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 animate-fade-in px-4" style={{ animationDelay: "0.2s" }}>
-              <Link href="/login">
-                <Button size="lg" className="iris-glow text-base sm:text-lg px-6 sm:px-8 py-4 sm:py-6 group transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:shadow-primary/60 active:scale-95 w-full sm:w-auto">
+                <Button onClick={handleActionClick} size="lg" className="iris-glow text-base sm:text-lg px-6 sm:px-8 py-4 sm:py-6 group transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:shadow-primary/60 active:scale-95 w-full sm:w-auto">
                   <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:animate-pulse group-hover:rotate-12 transition-transform" />
                   Start Using IRIS
                   <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-2 group-hover:translate-x-2 transition-transform" />
                 </Button>
-              </Link>
             </div>
           </div>
         </div>
@@ -185,12 +198,10 @@ export default function Landing() {
                 Join thousands of professionals who trust IRIS to manage their daily tasks,
                 communications, and CRM activities.
               </p>
-              <Link href="/login">
-                <Button size="lg" className="iris-glow group transition-all duration-300 hover:scale-105 hover:shadow-2xl hover:shadow-accent/60 active:scale-95 w-full sm:w-auto">
+                <Button onClick={handleActionClick} size="lg" className="iris-glow group transition-all duration-300 hover:scale-105 hover:shadow-2xl hover:shadow-accent/60 active:scale-95 w-full sm:w-auto">
                   Get Started Free
                   <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-2 group-hover:translate-x-1 transition-transform" />
                 </Button>
-              </Link>
             </GlassCard>
           </GlowBorderCard>
         </div>

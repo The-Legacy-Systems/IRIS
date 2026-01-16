@@ -230,7 +230,7 @@ export default function Gmail() {
 
 
 
-const unreadCount = (emails || []).filter(e => e?.unread).length;
+  const unreadCount = (emails || []).filter(e => e?.unread).length;
 
   return (
     <Layout>
@@ -289,10 +289,9 @@ const unreadCount = (emails || []).filter(e => e?.unread).length;
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-250px)] min-h-[600px]">
         {/* Email List */}
-        {/* Email List Column */}
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-1 h-full flex-1">
           <IrisCard
             title={
               <div className="flex items-center justify-between mb-4">
@@ -311,7 +310,7 @@ const unreadCount = (emails || []).filter(e => e?.unread).length;
             {/* Scrollable Container */}
             <div
               className="space-y-3 overflow-y-auto pr-2 custom-scrollbar iris-scrollbar"
-              style={{ height: 'calc(100vh - 320px)', minHeight: '450px' }}
+              style={{ height: 'calc(100vh - 360px)', minHeight: '450px' }}
             >
               {filteredEmails.length > 0 ? (
                 filteredEmails.map((email) => (
@@ -388,10 +387,10 @@ const unreadCount = (emails || []).filter(e => e?.unread).length;
         </div>
 
         {/* Email Content */}
-        <div className="lg:col-span-2 h-full">
+        <div className="lg:col-span-2 h-full flex-1">
           <IrisCard
             delay={3}
-            className="h-[calc(100vh-220px)] flex flex-col overflow-hidden border-accent/10 relative p-3"
+            className="h-[calc(100vh-220px)] flex flex-col overflow-hidden border-accent/10 relative p-1 rounded-lg"
             hover={false}
           >
             {loadingEmail && (

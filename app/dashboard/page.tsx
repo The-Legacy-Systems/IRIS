@@ -8,6 +8,7 @@ import { GlowBorderCard } from "../components/iris/GlowBorderCard";
 import { Button } from "../components/ui/button";
 import api from "../lib/api";
 import PageLoader from "../components/PageLoader";
+import { useAuth } from "../contexts/AuthContext";
 import {
   Mail,
   FileText,
@@ -28,6 +29,7 @@ import Link from "next/link";
 import { pageLoadAnimations } from '../animations';
 import { useState, useEffect } from 'react';
 import { Toaster } from "sonner";
+import { useRouter } from "next/navigation";
 
 const motivationalQuotes = [
   "Every accomplishment starts with the decision to try.",
@@ -66,10 +68,12 @@ interface ContactStats { total: number; weekly_growth: number; }
 
 
 export default function Dashboard() {
+  const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
+
+  const [dataLoading, setDataLoading] = useState(true);
   const [motivationalQuote, setMotivationalQuote] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
-
-  // API Data States
   const [emails, setEmails] = useState<Email[]>([]);
   const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -80,17 +84,78 @@ export default function Dashboard() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [contactsStats, setContactsStats] = useState<ContactStats>({ total: 0, weekly_growth: 0 });
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // 2. ALL EFFECTS NEXT (Order matters!)
 
-
-
+  // Quote Effect
   useEffect(() => {
-    // Get a random motivational quote for this session
     const randomIndex = Math.floor(Math.random() * motivationalQuotes.length);
     setMotivationalQuote(motivationalQuotes[randomIndex]);
   }, []);
 
+  // Auth Redirect Effect
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push("/login");
+    }
+  }, [user, authLoading, router]);
+
+  // Data Fetching Effect
+  useEffect(() => {
+    const fetchAll = async () => {
+      if (!user) return;
+      try {
+        setDataLoading(true);
+        const [
+          pipelinesRes, dealsRes, contactsRes, activitiesRes, tasksRes,
+          calendarRes, sheetsRes, docsRes, driveRes
+        ] = await Promise.all([
+          api.get("/pipedrive/pipelines"),
+          api.get("/pipedrive/deals"),
+          api.get("/pipedrive/contacts"),
+          api.get("/pipedrive/activities"),
+          api.get("/google/tasks"),
+          api.get('/google/calendar/list'),
+          api.get('/google/sheets/list'),
+          api.get('/google/docs/list'),
+          api.get('/google/drive/list'),
+        ]);
+
+        const emailsRes = await fetch("/api/google/gmail", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "list", payload: { maxResults: 10, query: "in:inbox" } }),
+        });
+        const gmailData = await emailsRes.json();
+
+        setEmails(gmailData.data ?? []);
+        setDriveFiles(driveRes.data?.data?.files ?? []);
+        setDocs(docsRes.data?.files ?? []);
+        setSheets(sheetsRes.data?.files ?? []);
+        setCalendarEvents(calendarRes.data?.events ?? []);
+        setPipelines(pipelinesRes.data?.data ?? []);
+        setDeals(dealsRes.data?.data ?? []);
+        setActivities(activitiesRes.data?.data ?? []);
+        setTasks(tasksRes.data?.data ?? []);
+        setContactsStats({ total: (contactsRes.data?.data ?? []).length, weekly_growth: 0 });
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+      } finally {
+        setDataLoading(false);
+      }
+    };
+
+    if (!authLoading && user) {
+      fetchAll();
+    }
+  }, [user, authLoading]);
+
+  // 3. CONDITIONAL RENDERING AFTER ALL HOOKS
+  // Yeh security guard hai jo unauthorized access block karega
+  if (authLoading || !user) {
+    return <PageLoader isVisible={true} />;
+  }
+
+  // 4. HELPER FUNCTIONS
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
@@ -101,105 +166,17 @@ export default function Dashboard() {
   const toggleTask = async (index: number) => {
     const taskToUpdate = tasks[index];
     const newStatus = !taskToUpdate.done;
-
-    // 1. Optimistic UI Update (Pehle screen par change kar dein taaki app slow na lage)
     const updatedTasks = [...tasks];
     updatedTasks[index] = { ...taskToUpdate, done: newStatus };
     setTasks(updatedTasks);
 
     try {
-      // 2. Backend API Call
-      // फर्ज़ करें aapki API id use karti hai: /tasks/:id
-      await api.patch(`/tasks/${taskToUpdate.id}`, {
-        done: newStatus
-      });
+      await api.patch(`/tasks/${taskToUpdate.id}`, { done: newStatus });
     } catch (err) {
+      setTasks(tasks); // Rollback
       console.error("Failed to update task:", err);
-      // 3. Rollback agar error aaye (Wapis purani state par le aayein)
-      setTasks(tasks);
-      alert("Could not sync task with server.");
     }
   };
-
-  // Fetch all data from API
-  useEffect(() => {
-    const fetchAll = async () => {
-      try {
-        setLoading(true);
-        const [
-          pipelinesRes,
-          dealsRes,
-          contactsRes,
-          activitiesRes,
-          tasksRes
-        ] = await Promise.all([
-          api.get("/pipedrive/pipelines"),
-          api.get("/pipedrive/deals"),
-          api.get("/pipedrive/contacts"),
-          api.get("/pipedrive/activities"),
-          api.get("/google/tasks"),
-        ]);
-        const calendarRes = await api.get('/google/calendar/list');
-        const sheetsRes = await api.get('/google/sheets/list');
-        const docsRes = await api.get('/google/docs/list');
-        const driveRes = await api.get('/google/drive/list');
-        const emailsRes = await fetch("/api/google/gmail", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "list",
-            payload: {
-              maxResults: 25,
-              query: "in:inbox",
-            },
-          }),
-        });
-        console.log("this was result", emailsRes,
-          driveRes.data.data.files,
-          docsRes.data.files,
-          sheetsRes.data.files,
-          calendarRes.data.events,
-          pipelinesRes,
-          dealsRes.data.data,
-          contactsRes,
-          activitiesRes,
-          tasksRes.data.data)
-        const data = await emailsRes.json();
-        setEmails(data.data ?? []);
-        setDriveFiles(driveRes.data.data.files ?? []);
-        setDocs(Array.isArray(data) ? data : docsRes.data.files ?? []);
-        setSheets(sheetsRes.data.files ?? []);
-        setCalendarEvents(calendarRes.data.events ?? []);
-        setPipelines(pipelinesRes.data.data ?? []);
-        setDeals(dealsRes.data.data ?? []);
-        const contacts = contactsRes.data?.data ?? [];
-
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
-        const weeklyGrowth = contacts.filter((c: any) => {
-          return new Date(c.add_time.replace(" ", "T")) >= oneWeekAgo;
-        }).length;
-
-        setContactsStats({
-          total: contacts.length,
-          weekly_growth: weeklyGrowth,
-        });
-
-
-        setActivities(activitiesRes.data.data ?? []);
-        setTasks(tasksRes.data.data ?? []);
-
-      } catch (err) {
-        console.error(err);
-        setError("Failed to fetch dashboard data.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchAll();
-  }, []);
 
   return (
     <>
@@ -226,7 +203,7 @@ export default function Dashboard() {
             },
           }}
         />
-        <PageLoader isVisible={loading} />
+        <PageLoader isVisible={dataLoading} />
         {/* Header */}
         <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
           <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">
@@ -399,7 +376,7 @@ export default function Dashboard() {
             viewAllLink="/tasks"
           >
             <div className="space-y-2">
-              {loading ? (
+              {dataLoading ? (
                 <div className="p-4 text-center text-xs text-muted-foreground animate-pulse">Syncing tasks...</div>
               ) : tasks.length > 0 ? (
                 tasks.slice(0, 3).map((task, i) => (
