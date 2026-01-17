@@ -364,7 +364,7 @@ export default function Gmail() {
                         {email.subject || "(No Subject)"}
                       </h4>
                       <p className="text-xs text-muted-foreground/60 line-clamp-1 italic font-light">
-                        {email.body ? email.body.substring(0, 50).replace(/<[^>]*>?/gm, '') : "No preview available..."}
+                        {email.body ? email.body.substring(0, 50).replace(/<[^>]*>?/gm, '') : ""}
                       </p>
                     </div>
 
