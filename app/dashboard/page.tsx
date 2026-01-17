@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { pageLoadAnimations } from '../animations';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Toaster } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -59,13 +59,12 @@ interface Email { from: string; subject: string; time: string; unread: boolean; 
 interface DriveFile { name: string; size: string; }
 interface Doc { type: string; name: string; updated: string; }
 interface SheetData { name: string; updated: string; }
-interface CalendarEvent { type: string; title: string; time: string; }
+interface CalendarEvent { summary: string; start: { dateTime?: string; date?: string }; type: string; }
 interface Pipeline { name: string; deals: number; value: string; }
-interface Deal { name: string; value: string; stage: string; }
-interface Activity { title: string; time: string; type: 'important' | 'normal'; }
-interface Task { id: string | number; text: string; done: boolean; }
+interface Deal { owner_name: string; value: string; status: string; }
+interface Activity { subject: string; due_date: string; type: 'important' | 'normal' | string; }
+interface Task { id: string | number; subject: string; done: boolean; }
 interface ContactStats { total: number; weekly_growth: number; }
-
 
 export default function Dashboard() {
   const router = useRouter();
@@ -84,78 +83,112 @@ export default function Dashboard() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [contactsStats, setContactsStats] = useState<ContactStats>({ total: 0, weekly_growth: 0 });
 
-  // 2. ALL EFFECTS NEXT (Order matters!)
-
-  // Quote Effect
   useEffect(() => {
     const randomIndex = Math.floor(Math.random() * motivationalQuotes.length);
     setMotivationalQuote(motivationalQuotes[randomIndex]);
   }, []);
 
-  // Auth Redirect Effect
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login");
     }
   }, [user, authLoading, router]);
+  
+const fetchAll = useCallback(async () => {
+  if (!user) return;
+  try {
+    setDataLoading(true);
 
-  // Data Fetching Effect
-  useEffect(() => {
-    const fetchAll = async () => {
-      if (!user) return;
-      try {
-        setDataLoading(true);
-        const [
-          pipelinesRes, dealsRes, contactsRes, activitiesRes, tasksRes,
-          calendarRes, sheetsRes, docsRes, driveRes
-        ] = await Promise.all([
-          api.get("/pipedrive/pipelines"),
-          api.get("/pipedrive/deals"),
-          api.get("/pipedrive/contacts"),
-          api.get("/pipedrive/activities"),
-          api.get("/google/tasks"),
-          api.get('/google/calendar/list'),
-          api.get('/google/sheets/list'),
-          api.get('/google/docs/list'),
-          api.get('/google/drive/list'),
-        ]);
+    // 1. Gmail Fetch (Iska structure thoda alag hota hai)
+    try {
+      const emailsRes = await fetch("/api/google/gmail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "list", payload: { maxResults: 10, query: "in:inbox" } }),
+      });
+      const gmailData = await emailsRes.json();
+      // Yahan multiple fallbacks hain taake data miss na ho
+      const emailList = gmailData.emails || gmailData.data?.emails || (Array.isArray(gmailData.data) ? gmailData.data : []);
+      setEmails(Array.isArray(emailList) ? emailList : []);
+    } catch (e) { 
+      console.error("Gmail fetch error:", e); 
+    }
 
-        const emailsRes = await fetch("/api/google/gmail", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "list", payload: { maxResults: 10, query: "in:inbox" } }),
-        });
-        const gmailData = await emailsRes.json();
+    // 2. All Parallel API Calls
+    const results = await Promise.allSettled([
+      api.get("/pipedrive/pipelines"),   // idx 0
+      api.get("/pipedrive/deals"),       // idx 1
+      api.get("/pipedrive/contacts"),    // idx 2
+      api.get("/pipedrive/activities"),   // idx 3
+      api.get("/google/tasks"),          // idx 4
+      api.get('/google/calendar/list'),  // idx 5
+      api.get('/google/sheets/list'),    // idx 6
+      api.get('/google/docs/list'),      // idx 7
+      api.get('/google/drive/list'),     // idx 8
+    ]);
 
-        setEmails(gmailData.data ?? []);
-        setDriveFiles(driveRes.data?.data?.files ?? []);
-        setDocs(docsRes.data?.files ?? []);
-        setSheets(sheetsRes.data?.files ?? []);
-        setCalendarEvents(calendarRes.data?.events ?? []);
-        setPipelines(pipelinesRes.data?.data ?? []);
-        setDeals(dealsRes.data?.data ?? []);
-        setActivities(activitiesRes.data?.data ?? []);
-        setTasks(tasksRes.data?.data ?? []);
-        setContactsStats({ total: (contactsRes.data?.data ?? []).length, weekly_growth: 0 });
-      } catch (err) {
-        console.error("Dashboard fetch error:", err);
-      } finally {
-        setDataLoading(false);
-      }
+    // Helper: Data nikalne ke liye (Nesting handle karta hai)
+    const getDeepData = (idx: number) => {
+      if (results[idx].status !== 'fulfilled') return null;
+      const val = (results[idx] as any).value;
+      return val.data?.data || val.data || val;
     };
 
-    if (!authLoading && user) {
+    // 3. Pipedrive CRM Mapping
+    setPipelines(getDeepData(0) || []);
+    setDeals(getDeepData(1) || []);
+    const cData = getDeepData(2) || [];
+    setContactsStats({ 
+      total: Array.isArray(cData) ? cData.length : (cData.data?.length || 0), 
+      weekly_growth: 0 
+    });
+    setActivities(getDeepData(3) || []);
+
+    // 4. Google Tasks Fix (Items check)
+    const tRaw = getDeepData(4);
+    const tItems = tRaw?.items || tRaw?.tasks || (Array.isArray(tRaw) ? tRaw : []);
+    setTasks(tItems.map((t: any) => ({
+      id: t.id,
+      subject: t.title || t.subject || "Untitled Task",
+      done: t.status === 'completed' || t.done || false
+    })));
+
+    // 5. Google Calendar Fix (Events check)
+    const calRaw = getDeepData(5);
+    const calItems = calRaw?.items || calRaw?.events || (Array.isArray(calRaw) ? calRaw : []);
+    setCalendarEvents(calItems.map((event: any) => ({
+      summary: event.summary || event.title || "No Title",
+      start: { dateTime: event.start?.dateTime || event.start?.date || "" },
+      type: event.hangoutLink ? 'call' : 'event'
+    })));
+
+    // 6. Files Extraction (Sheets, Docs, Drive)
+    const extractFiles = (idx: number) => {
+      const d = getDeepData(idx);
+      return d?.files || d?.items || (Array.isArray(d) ? d : []);
+    };
+
+    setSheets(extractFiles(6));
+    setDocs(extractFiles(7));
+    setDriveFiles(extractFiles(8));
+
+  } catch (err) {
+    console.error("Global Dashboard Fetch Error:", err);
+  } finally {
+    setDataLoading(false);
+  }
+}, [user]);
+
+  useEffect(() => {
+    if (user && !authLoading) {
       fetchAll();
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, fetchAll]);
 
-  // 3. CONDITIONAL RENDERING AFTER ALL HOOKS
-  // Yeh security guard hai jo unauthorized access block karega
   if (authLoading || !user) {
     return <PageLoader isVisible={true} />;
   }
 
-  // 4. HELPER FUNCTIONS
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
@@ -173,7 +206,7 @@ export default function Dashboard() {
     try {
       await api.patch(`/tasks/${taskToUpdate.id}`, { done: newStatus });
     } catch (err) {
-      setTasks(tasks); // Rollback
+      setTasks(tasks); 
       console.error("Failed to update task:", err);
     }
   };
@@ -204,10 +237,11 @@ export default function Dashboard() {
           }}
         />
         <PageLoader isVisible={dataLoading} />
+        
         {/* Header */}
         <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
           <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">
-            {getGreeting()},
+            {getGreeting()}, {user?.name || "User"}
           </h1>
           {motivationalQuote && (
             <p className="text-muted-foreground/80 text-sm sm:text-base mt-2 italic">
@@ -253,14 +287,9 @@ export default function Dashboard() {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
           {/* Gmail Widget */}
-          <WidgetCard
-            title="Gmail"
-            icon={Mail}
-            className={pageLoadAnimations.cardWithDelay(4)}
-            viewAllLink="/gmail"
-          >
+          <WidgetCard title="Gmail" icon={Mail} className={pageLoadAnimations.cardWithDelay(4)} viewAllLink="/gmail">
             <div className="space-y-2 sm:space-y-3">
-              {emails.slice(0, 3).map((email, i) => (
+              {emails.length > 0 ? emails.slice(0, 3).map((email, i) => (
                 <div key={i} className="flex items-start gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
                   <div className={`w-2 h-2 rounded-full mt-1 sm:mt-2 flex-shrink-0 ${email.unread ? 'bg-primary animate-pulse' : 'bg-muted'}`} />
                   <div className="flex-1 min-w-0">
@@ -271,20 +300,14 @@ export default function Dashboard() {
                     <p className="text-xs sm:text-sm text-muted-foreground truncate">{email.subject}</p>
                   </div>
                 </div>
-              ))}
+              )) : <p className="text-xs text-muted-foreground p-2">No emails found.</p>}
             </div>
           </WidgetCard>
 
           {/* Google Drive Widget */}
-          <WidgetCard
-            title="Google Drive"
-            icon={HardDrive}
-            className={pageLoadAnimations.cardWithDelay(5)}
-            iconColor="text-iris-success"
-            viewAllLink="/googledrive"
-          >
+          <WidgetCard title="Google Drive" icon={HardDrive} className={pageLoadAnimations.cardWithDelay(5)} iconColor="text-iris-success" viewAllLink="/googledrive">
             <div className="space-y-2 sm:space-y-3">
-              {driveFiles.slice(0, 3).map((file, i) => (
+              {driveFiles.length > 0 ? driveFiles.slice(0, 3).map((file, i) => (
                 <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
                   <Folder className="w-4 h-4 text-iris-success flex-shrink-0" />
                   <div className="flex-1 min-w-0">
@@ -293,204 +316,119 @@ export default function Dashboard() {
                   </div>
                   <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
                 </div>
-              ))}
+              )) : <p className="text-xs text-muted-foreground p-2">No files found.</p>}
             </div>
           </WidgetCard>
 
-          {/* Docs & Sheets Widget */}
-          <WidgetCard
-            title="Recent Documents"
-            icon={FileText}
-            className={pageLoadAnimations.cardWithDelay(6)}
-            viewAllLink="/googledocs"
-          >
+          {/* Docs Widget */}
+          <WidgetCard title="Recent Documents" icon={FileText} className={pageLoadAnimations.cardWithDelay(6)} viewAllLink="/googledocs">
             <div className="space-y-2 sm:space-y-3">
-              {docs.slice(0, 3).map((doc, i) => (
+              {docs.length > 0 ? docs.slice(0, 3).map((doc, i) => (
                 <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                  {doc.type === 'doc' ? (
-                    <FileText className="w-4 h-4 text-primary" />
-                  ) : (
-                    <Sheet className="w-4 h-4 text-iris-success" />
-                  )}
+                  <FileText className="w-4 h-4 text-primary" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs sm:text-sm truncate">{doc.name}</p>
                     <span className="text-xs text-muted-foreground">{doc.updated}</span>
                   </div>
-                  <ExternalLink className="w-4 h-4 text-muted-foreground transition-transform hover:scale-110" />
                 </div>
-              ))}
+              )) : <p className="text-xs text-muted-foreground p-2">No recent documents.</p>}
             </div>
           </WidgetCard>
 
           {/* Google Sheets Widget */}
-          <WidgetCard
-            title="Google Sheets"
-            icon={Sheet}
-            className={pageLoadAnimations.cardWithDelay(7)}
-            iconColor="text-iris-success"
-            viewAllLink="/googlesheets"
-          >
+          <WidgetCard title="Google Sheets" icon={Sheet} className={pageLoadAnimations.cardWithDelay(7)} iconColor="text-iris-success" viewAllLink="/googlesheets">
             <div className="space-y-2 sm:space-y-3">
-              {sheets.length > 0 ? (
-                sheets.slice(0, 3).map((sheet, i) => (
-                  <div key={i} className="flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
-                    <Sheet className="w-4 h-4 text-iris-success" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm truncate">{sheet.name}</p>
-                      <span className="text-xs text-muted-foreground">Updated {sheet.updated}</span>
-                    </div>
+              {sheets.length > 0 ? sheets.slice(0, 3).map((sheet, i) => (
+                <div key={i} className="flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
+                  <Sheet className="w-4 h-4 text-iris-success" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm truncate">{sheet.name}</p>
+                    <span className="text-xs text-muted-foreground">Updated {sheet.updated}</span>
                   </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground p-2">No recent sheets found.</p>
-              )}
+                </div>
+              )) : <p className="text-xs text-muted-foreground p-2">No recent sheets found.</p>}
             </div>
           </WidgetCard>
 
           {/* Google Calendar Widget */}
-          <WidgetCard
-            title="Google Calendar"
-            icon={CalendarDays}
-            className={pageLoadAnimations.cardWithDelay(8)}
-            iconColor="text-iris-warning"
-            viewAllLink="/googlecalendar"
-          >
+          <WidgetCard title="Google Calendar" icon={CalendarDays} className={pageLoadAnimations.cardWithDelay(8)} iconColor="text-iris-warning" viewAllLink="/googlecalendar">
             <div className="space-y-2 sm:space-y-3">
-              {calendarEvents.slice(0, 3).map((event, i) => (
+              {calendarEvents.length > 0 ? calendarEvents.slice(0, 3).map((event, i) => (
                 <div key={i} className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200 hover:translate-x-1">
                   <div className={`w-1 h-8 rounded-full ${event.type === 'call' ? 'bg-primary' : 'bg-iris-warning'}`} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs sm:text-sm truncate">{event.summary}</p>
-                    <span className="text-xs text-muted-foreground">{event.start.dateTime}</span>
+                    <p className="text-xs sm:text-sm truncate font-medium">{event.summary}</p>
+                    <span className="text-xs text-muted-foreground">
+                      {event.start?.dateTime ? new Date(event.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "All Day"}
+                    </span>
                   </div>
                 </div>
-              ))}
+              )) : <p className="text-xs text-muted-foreground p-2">No upcoming events found.</p>}
             </div>
           </WidgetCard>
 
           {/* Tasks Widget */}
-          <WidgetCard
-            title="Tasks"
-            icon={CheckSquare}
-            className={pageLoadAnimations.cardWithDelay(8)}
-            viewAllLink="/tasks"
-          >
+          <WidgetCard title="Tasks" icon={CheckSquare} className={pageLoadAnimations.cardWithDelay(8)} viewAllLink="/tasks">
             <div className="space-y-2">
-              {dataLoading ? (
-                <div className="p-4 text-center text-xs text-muted-foreground animate-pulse">Syncing tasks...</div>
-              ) : tasks.length > 0 ? (
-                tasks.slice(0, 3).map((task, i) => (
-                  <div
-                    key={task.id || i} // ID use karna behtar hai
-                    className="group flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200"
-                    onClick={() => toggleTask(i)}
-                  >
-                    <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${task.done ? 'bg-primary border-primary' : 'border-muted-foreground group-hover:border-primary'
-                      }`}>
-                      {task.done && <span className="text-white text-[10px]">✓</span>}
-                    </div>
-                    <span className={`text-sm ${task.done ? 'line-through text-muted-foreground italic' : ''}`}>
-                      {task.subject}
-                    </span>
+              {tasks.length > 0 ? tasks.slice(0, 3).map((task, i) => (
+                <div key={task.id || i} className="group flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 cursor-pointer transition-all duration-200" onClick={() => toggleTask(i)}>
+                  <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${task.done ? 'bg-primary border-primary' : 'border-muted-foreground group-hover:border-primary'}`}>
+                    {task.done && <span className="text-white text-[10px]">✓</span>}
                   </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground p-2">No tasks found.</p>
-              )}
+                  <span className={`text-sm ${task.done ? 'line-through text-muted-foreground italic' : ''}`}>
+                    {task.subject}
+                  </span>
+                </div>
+              )) : <p className="text-xs text-muted-foreground p-2">No tasks found.</p>}
             </div>
           </WidgetCard>
         </div>
 
-        {/* Pipedrive Widgets */}
+        {/* Pipedrive CRM Section */}
         <h2 className={`font-display text-lg sm:text-xl font-bold mb-4 mt-6 sm:mt-8 flex items-center gap-2 ${pageLoadAnimations.headerWithDelay(8)}`}>
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
           Pipedrive CRM
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-4 gap-4 sm:gap-6">
-          {/* Pipelines Widget */}
-          <WidgetCard
-            title="Pipelines"
-            icon={GitBranch}
-            iconColor="text-accent"
-            className={pageLoadAnimations.cardWithDelay(8)}
-            viewAllLink="/pipelines"
-          >
+          <WidgetCard title="Pipelines" icon={GitBranch} iconColor="text-accent" className={pageLoadAnimations.cardWithDelay(8)} viewAllLink="/pipelines">
             <div className="space-y-2 sm:space-y-3">
               {pipelines.slice(0, 3).map((pipeline, i) => (
                 <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium truncate">{pipeline.name}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{pipeline.deals} deals</span>
-                    <span className="font-semibold text-accent">{pipeline.value}</span>
-                  </div>
+                  <div className="flex items-center justify-between mb-1"><span className="text-sm font-medium truncate">{pipeline.name}</span></div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{pipeline.deals} deals</span><span className="font-semibold text-accent">{pipeline.value}</span></div>
                 </div>
               ))}
             </div>
           </WidgetCard>
 
-          {/* Deals Widget */}
-          <WidgetCard
-            title="Active Deals"
-            icon={TrendingUp}
-            iconColor="text-accent"
-            className={pageLoadAnimations.cardWithDelay(8)}
-            viewAllLink="/deals"
-          >
+          <WidgetCard title="Active Deals" icon={TrendingUp} iconColor="text-accent" className={pageLoadAnimations.cardWithDelay(8)} viewAllLink="/deals">
             <div className="space-y-2 sm:space-y-3">
               {deals.slice(0, 3).map((deal, i) => (
                 <div key={i} className="p-3 rounded-lg bg-secondary/30 border border-border/50 hover:border-accent/30 cursor-pointer transition-all duration-200 hover:-translate-y-0.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium truncate">{deal.owner_name}</span>
-                    <span className="text-sm font-bold text-accent">${deal.value}</span>
-                  </div>
+                  <div className="flex items-center justify-between mb-1"><span className="text-sm font-medium truncate">{deal.owner_name}</span><span className="text-sm font-bold text-accent">${deal.value}</span></div>
                   <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-secondary">{deal.status}</span>
                 </div>
               ))}
             </div>
           </WidgetCard>
 
-          {/* Contacts Widget */}
-          <WidgetCard
-            title="Recent Contacts"
-            icon={Users}
-            iconColor="text-iris-pink"
-            className={pageLoadAnimations.fadeWithDelay(8)}
-            viewAllLink="/contacts"
-          >
+          <WidgetCard title="Recent Contacts" icon={Users} iconColor="text-iris-pink" className={pageLoadAnimations.fadeWithDelay(8)} viewAllLink="/contacts">
             <div className="flex flex-col items-center justify-center py-6 text-center">
-              <div className="w-16 h-16 rounded-full bg-iris-pink/10 flex items-center justify-center mb-4 border border-iris-pink/30">
-                <Users className="w-8 h-8 text-iris-pink" />
-              </div>
+              <div className="w-16 h-16 rounded-full bg-iris-pink/10 flex items-center justify-center mb-4 border border-iris-pink/30"><Users className="w-8 h-8 text-iris-pink" /></div>
               <p className="text-2xl font-bold font-display mb-1">{contactsStats?.total?.toLocaleString()}</p>
               <p className="text-sm text-muted-foreground">Total Contacts</p>
               <p className="text-xs text-iris-success mt-2">+{contactsStats.weekly_growth} this week</p>
             </div>
           </WidgetCard>
 
-          {/* Activities Widget */}
-          <WidgetCard
-            title="Today's Activities"
-            icon={Calendar}
-            iconColor="text-iris-warning"
-            className={pageLoadAnimations.fadeWithDelay(8)}
-            viewAllLink="/activities"
-          >
+          <WidgetCard title="Activities" icon={Calendar} iconColor="text-iris-warning" className={pageLoadAnimations.fadeWithDelay(8)} viewAllLink="/activities">
             <div className="space-y-2 sm:space-y-3">
-              {activities.length > 0 ? (
-                activities.slice(0, 3).map((activity, i) => (
-                  <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-secondary/30 border border-border/50">
-                    <div className={`w-1 h-10 rounded-full ${activity.type === 'important' ? 'bg-iris-warning' : 'bg-primary'}`} />
-                    <div>
-                      <p className="text-sm font-medium">{activity.subject}</p>
-                      <p className="text-xs text-muted-foreground">{activity.due_date}</p>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground p-2">No activities for today.</p>
-              )}
+              {activities.length > 0 ? activities.slice(0, 3).map((activity, i) => (
+                <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-secondary/30 border border-border/50">
+                  <div className={`w-1 h-10 rounded-full ${activity.type === 'important' ? 'bg-iris-warning' : 'bg-primary'}`} />
+                  <div><p className="text-sm font-medium">{activity.subject}</p><p className="text-xs text-muted-foreground">{activity.due_date}</p></div>
+                </div>
+              )) : <p className="text-xs text-muted-foreground p-2">No activities today.</p>}
             </div>
           </WidgetCard>
         </div>

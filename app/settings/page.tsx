@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Layout } from "../components/iris/Layout";
 import { pageLoadAnimations } from '../animations';
 import { useScrollReveal } from '../animations/useScrollReveal';
@@ -20,9 +20,9 @@ import { toast, Toaster } from "sonner";
 
 function SettingsSectionWithReveal({ children, index }: { children: React.ReactNode, index: number }) {
   const { elementRef, isVisible } = useScrollReveal({
-    threshold: 0.3,
+    threshold: 0.1,
     rootMargin: '0px',
-    triggerOnce: false,
+    triggerOnce: true, // Performance boost: Only animate once
   });
 
   return (
@@ -32,7 +32,7 @@ function SettingsSectionWithReveal({ children, index }: { children: React.ReactN
       style={{
         opacity: isVisible ? 1 : 0,
         transform: isVisible ? 'translateY(0)' : 'translateY(20px)',
-        transitionDelay: isVisible ? `${index * 50}ms` : '0ms',
+        transitionDelay: `${index * 50}ms`,
       }}
     >
       {children}
@@ -41,7 +41,7 @@ function SettingsSectionWithReveal({ children, index }: { children: React.ReactN
 }
 
 export default function Settings() {
-  const { user, logout, loginWithPipedrive } = useAuth();
+  const { user, logout } = useAuth();
 
   // States
   const [agentName, setAgentName] = useState("");
@@ -51,10 +51,11 @@ export default function Settings() {
   const [notificationsPrefs, setNotificationsPrefs] = useState<any[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingAgent, setIsSavingAgent] = useState(false);
+  const [isInitialLoaded, setIsInitialLoaded] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Memoized Accounts to prevent re-render loops
+  // 1. Memoized Accounts (Same UI logic)
   const connectedAccounts = useMemo(() => [
     {
       name: "Google Account",
@@ -70,8 +71,10 @@ export default function Settings() {
     }] : [])
   ], [user?.email, user?.pipedrive_connected]);
 
+  // 2. Fetch Logic (Fixed Loop and CPU spikes)
   useEffect(() => {
     let isMounted = true;
+    if (!user?.id || isInitialLoaded) return;
 
     const fetchSettings = async () => {
       try {
@@ -92,16 +95,18 @@ export default function Settings() {
             { label: "Push Notifications", description: "Receive alerts on your device", enabled: false }
           ]);
         }
+        setIsInitialLoaded(true);
       } catch (err) {
-        console.error("Error fetching settings:", err);
+        if (isMounted) console.error("Error fetching settings:", err);
       }
     };
 
-    if (user) fetchSettings();
+    fetchSettings();
     return () => { isMounted = false; };
-  }, [user]);
+  }, [user?.id, isInitialLoaded, user?.name, user?.picture]);
 
-  const saveProfile = async () => {
+  // 3. Action Handlers (Wrapped in useCallback for stability)
+  const saveProfile = useCallback(async () => {
     setIsSaving(true);
     try {
       await api.put(`/profilesetting`, { name: userName, email, avatar });
@@ -111,10 +116,9 @@ export default function Settings() {
     } finally {
       setIsSaving(false);
     }
-  };
+  }, [userName, email, avatar]);
 
-  // FIXED: Added missing saveAgentName function
-  const saveAgentName = async () => {
+  const saveAgentName = useCallback(async () => {
     setIsSavingAgent(true);
     try {
       await api.put("/profilesetting", { agent_name: agentName });
@@ -124,7 +128,7 @@ export default function Settings() {
     } finally {
       setIsSavingAgent(false);
     }
-  };
+  }, [agentName]);
 
   const toggleNotification = async (label: string, value: boolean) => {
     setNotificationsPrefs(prev =>
@@ -151,23 +155,18 @@ export default function Settings() {
         theme="dark"
         duration={2000}
         richColors
-        expand={false}
         toastOptions={{
           style: {
             background: 'rgba(255, 255, 255, 0.03)',
             backdropFilter: 'blur(15px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(15px) saturate(180%)',
             border: '1px solid rgba(168, 85, 247, 0.2)',
             borderTop: '1px solid rgba(168, 85, 247, 0.4)',
             color: '#efeff1',
-            fontSize: '13px',
-            letterSpacing: '0.02em',
             borderRadius: '12px',
-            boxShadow: '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(168, 85, 247, 0.1)',
-            padding: '12px 20px',
           },
         }}
       />
+
       <div className={`mb-6 sm:mb-8 ${pageLoadAnimations.header}`}>
         <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">Settings</h1>
         <p className="text-muted-foreground">Manage your account and preferences</p>
@@ -186,13 +185,7 @@ export default function Settings() {
                 <div className="flex flex-col items-center gap-4">
                   <div className="relative group">
                     <Avatar className="w-24 h-24 border-2 border-primary/30 shadow-lg">
-                      {/* ReferrerPolicy lagana zaroori hai Gmail image load karne ke liye */}
-                      <AvatarImage
-                        src={avatar || ""}
-                        alt={userName}
-                        referrerPolicy="no-referrer"
-                        className="object-cover"
-                      />
+                      <AvatarImage src={avatar || ""} alt={userName} referrerPolicy="no-referrer" className="object-cover" />
                       <AvatarFallback className="bg-secondary text-2xl font-bold">
                         {userName ? userName[0].toUpperCase() : <User />}
                       </AvatarFallback>
@@ -237,14 +230,15 @@ export default function Settings() {
                       <Label htmlFor="email">Email</Label>
                       <Input
                         id="email"
-                        type="email"
                         value={email}
                         readOnly
                         className="bg-secondary/20 border-border/30 opacity-60 cursor-not-allowed"
                       />
                     </div>
                   </div>
-                  <Button className="iris-glow-sm" onClick={saveProfile}>Save Changes</Button>
+                  <Button className="iris-glow-sm" onClick={saveProfile} disabled={isSaving}>
+                    {isSaving ? "Saving..." : "Save Changes"}
+                  </Button>
                 </div>
               </div>
             </GlassCard>
@@ -272,7 +266,9 @@ export default function Settings() {
                       className="bg-secondary/50 border-border/50 font-display"
                     />
                   </div>
-                  <Button className="iris-glow-sm mt-4" onClick={saveAgentName}>Save</Button>
+                  <Button className="iris-glow-sm mt-4" onClick={saveAgentName} disabled={isSavingAgent}>
+                    {isSavingAgent ? "Saving..." : "Save"}
+                  </Button>
                 </div>
               </div>
             </GlassCard>

@@ -145,13 +145,13 @@ function NavGroup({ title, items, isTextVisible, pathname, defaultOpen = true, o
 
 export function Sidebar() {
   const { collapsed, setCollapsed } = useSidebar();
-  const { user, loading, logout } = useAuth(); 
+  const { user, loading, logout } = useAuth();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isTextVisible = mobileMenuOpen || !collapsed;
 
-  if (loading) return null; 
+  if (loading) return null;
 
   return (
     <>
@@ -387,6 +387,26 @@ export function Sidebar() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <button
+            onClick={logout}
+            className={cn(
+              "w-full mt-2 flex items-center gap-3 p-2.5 rounded-xl transition-all duration-200 group hover:cursor-pointer",
+              "hover:bg-destructive/10 text-muted-foreground hover:text-destructive",
+              !isTextVisible && "justify-center"
+            )}
+          >
+            <LogOut className={cn(
+              "w-5 h-5 flex-shrink-0 transition-all",
+              "group-hover:scale-110"
+            )} />
+
+            <span className={cn(
+              "text-sm font-medium whitespace-nowrap transition-all duration-500",
+              isTextVisible ? "opacity-100 w-auto" : "opacity-0 w-0 hidden"
+            )}>
+              Sign Out
+            </span>
+          </button>
         </div>
       </aside>
     </>
