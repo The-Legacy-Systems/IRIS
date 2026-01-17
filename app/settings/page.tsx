@@ -367,7 +367,7 @@ import { Switch } from "../components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { User, Bot, Link2, Bell, Shield, Camera, Check, LogOut } from "lucide-react";
 import { cn } from "../lib/utils";
-// import api from "../lib/api"; // Backend off karne ke liye import ki zaroorat nahi
+import api from "../lib/api"; // Backend links restored
 import { useAuth } from "../contexts/AuthContext";
 import { toast, Toaster } from "sonner";
 
@@ -394,68 +394,122 @@ function SettingsSectionWithReveal({ children, index }: { children: React.ReactN
 export default function Settings() {
   const { user, logout } = useAuth();
 
-  // Mock Data States (Frontend Only)
-  const [userName, setUserName] = useState("Demo User");
-  const [agentName, setAgentName] = useState("Iris Assistant");
-  const [email, setEmail] = useState("demo@example.com");
+  // States
+  const [userName, setUserName] = useState("");
+  const [agentName, setAgentName] = useState("");
+  const [email, setEmail] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [notificationsPrefs, setNotificationsPrefs] = useState([
-    { label: "Email Notifications", description: "Receive updates via email", enabled: true },
-    { label: "Push Notifications", description: "Receive alerts on your device", enabled: false }
-  ]);
-
+  const [notificationsPrefs, setNotificationsPrefs] = useState<any[]>([]);
+  
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingAgent, setIsSavingAgent] = useState(false);
+  const [isInitialLoaded, setIsInitialLoaded] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Memoized Accounts
+  // 1. Connected Accounts Logic
   const connectedAccounts = useMemo(() => [
-    { name: "Google Account", email: "demo@gmail.com", connected: true, color: "text-blue-500" },
-    { name: "Pipedrive CRM", email: "Connected", connected: true, color: "text-orange-500" }
-  ], []);
+    { 
+      name: "Google Account", 
+      email: user?.email, 
+      connected: true, 
+      color: "text-blue-500" 
+    },
+    ...(user?.pipedrive_connected ? [{
+      name: "Pipedrive CRM",
+      email: "Connected via OAuth",
+      connected: true,
+      color: "text-orange-500"
+    }] : [])
+  ], [user?.email, user?.pipedrive_connected]);
 
-  // Backend Request is Disabled
+  // 2. RESTORED: Backend Fetch Logic
   useEffect(() => {
-    console.log("Backend requests are currently disabled. Running in Frontend-only mode.");
-    // Agar Auth user available hai toh sirf uska basic data load kar lo bina API call ke
-    if (user) {
-      setUserName(user.name || "Demo User");
-      setEmail(user.email || "demo@example.com");
-    }
-  }, [user]);
+    let isMounted = true;
+    if (!user?.id || isInitialLoaded) return;
 
-  // Action Handlers (Ab ye sirf success message dikhayenge)
+    const fetchSettings = async () => {
+      try {
+        const res = await api.get("/profilesetting");
+        if (!isMounted) return;
+
+        const data = res.data;
+        // Batching state updates to save CPU
+        setUserName(data.name || user?.name || "");
+        setEmail(data.email || user?.email || "");
+        setAgentName(data.agent_name || "");
+        setAvatar(data.avatarUrl || user?.picture || null);
+
+        if (data.notificationsPrefs?.length > 0) {
+          setNotificationsPrefs(data.notificationsPrefs);
+        } else {
+          setNotificationsPrefs([
+            { label: "Email Notifications", description: "Receive updates via email", enabled: true },
+            { label: "Push Notifications", description: "Receive alerts on your device", enabled: false }
+          ]);
+        }
+        setIsInitialLoaded(true);
+      } catch (err) {
+        if (isMounted) console.error("Error fetching settings:", err);
+      }
+    };
+
+    fetchSettings();
+    return () => { isMounted = false; };
+  }, [user?.id, isInitialLoaded, user?.name, user?.picture]);
+
+  // 3. RESTORED: Action Handlers (API Calls)
   const saveProfile = useCallback(async () => {
     setIsSaving(true);
-    setTimeout(() => {
-      toast.success("Frontend Mode: Profile updated (Simulated)");
+    try {
+      await api.put(`/profilesetting`, { name: userName, email, avatar });
+      toast.success("Profile updated successfully!");
+    } catch (err) {
+      toast.error("Error updating profile");
+    } finally {
       setIsSaving(false);
-    }, 800);
-  }, []);
+    }
+  }, [userName, email, avatar]);
 
   const saveAgentName = useCallback(async () => {
     setIsSavingAgent(true);
-    setTimeout(() => {
-      toast.success("Frontend Mode: Agent name updated (Simulated)");
+    try {
+      await api.put("/profilesetting", { agent_name: agentName });
+      toast.success("AI Agent name updated!");
+    } catch (err) {
+      toast.error("Error updating agent name");
+    } finally {
       setIsSavingAgent(false);
-    }, 800);
-  }, []);
+    }
+  }, [agentName]);
 
-  const toggleNotification = (label: string, value: boolean) => {
+  const toggleNotification = async (label: string, value: boolean) => {
+    // Optimistic Update
     setNotificationsPrefs(prev =>
       prev.map(n => n.label === label ? { ...n, enabled: value } : n)
     );
-    toast.info(`${label} changed to ${value ? 'ON' : 'OFF'}`);
+
+    try {
+      await api.put("/profilesetting", {
+        notificationUpdate: { label, enabled: value }
+      });
+      toast.success("Notification updated");
+    } catch (err) {
+      toast.error("Failed to update preference");
+      // Rollback on error
+      setNotificationsPrefs(prev =>
+        prev.map(n => n.label === label ? { ...n, enabled: !value } : n)
+      );
+    }
   };
 
   return (
     <Layout>
       <Toaster position="top-right" theme="dark" richColors />
 
-      <div className="mb-8 animate-in fade-in slide-in-from-top-4 duration-700">
+      <div className={`mb-8 ${pageLoadAnimations.header}`}>
         <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2">Settings</h1>
-        <p className="text-muted-foreground">Frontend-Only Mode (Backend Off)</p>
+        <p className="text-muted-foreground">Manage your account and preferences</p>
       </div>
 
       <div className="space-y-6 max-w-5xl">
@@ -469,23 +523,48 @@ export default function Settings() {
               </div>
               <div className="flex flex-col md:flex-row gap-8">
                 <div className="flex flex-col items-center gap-4">
-                  <Avatar className="w-24 h-24 border-2 border-primary/30">
-                    <AvatarImage src={avatar || ""} />
-                    <AvatarFallback className="bg-secondary text-2xl">{userName[0]}</AvatarFallback>
-                  </Avatar>
-                  <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}><Camera className="w-4 h-4 mr-2" /> Change</Button>
-                  <input type="file" ref={fileInputRef} className="hidden" />
+                  <div className="relative group">
+                    <Avatar className="w-24 h-24 border-2 border-primary/30">
+                      <AvatarImage src={avatar || ""} alt={userName} referrerPolicy="no-referrer" />
+                      <AvatarFallback className="bg-secondary text-2xl">{userName ? userName[0] : <User />}</AvatarFallback>
+                    </Avatar>
+                    <Button 
+                      size="icon" 
+                      className="absolute bottom-0 right-0 w-8 h-8 rounded-full shadow-lg"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Camera className="w-4 h-4" />
+                    </Button>
+                    <input 
+                      type="file" 
+                      ref={fileInputRef} 
+                      className="hidden" 
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onloadend = () => setAvatar(reader.result as string);
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex-1 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Full Name</Label>
-                      <Input value={userName} onChange={(e) => setUserName(e.target.value)} />
+                      <Input 
+                        value={userName} 
+                        onChange={(e) => setUserName(e.target.value)} 
+                        className="bg-secondary/30"
+                      />
                     </div>
                     <div className="space-y-2">
                       <Label>Email</Label>
-                      <Input value={email} readOnly className="opacity-60 cursor-not-allowed" />
+                      <Input value={email} readOnly className="opacity-60 cursor-not-allowed bg-secondary/10" />
                     </div>
                   </div>
                   <Button onClick={saveProfile} disabled={isSaving}>
@@ -510,7 +589,11 @@ export default function Settings() {
                 <div className="flex-1 space-y-4">
                   <div className="max-w-xs space-y-2">
                     <Label>Agent Name</Label>
-                    <Input value={agentName} onChange={(e) => setAgentName(e.target.value)} />
+                    <Input 
+                      value={agentName} 
+                      onChange={(e) => setAgentName(e.target.value)}
+                      placeholder="Name your agent"
+                    />
                   </div>
                   <Button onClick={saveAgentName} disabled={isSavingAgent}>
                     {isSavingAgent ? "Saving..." : "Save"}
@@ -557,8 +640,8 @@ export default function Settings() {
               {notificationsPrefs.map((item, index) => (
                 <div key={index} className="flex items-center justify-between p-4 rounded-xl bg-white/5 border border-white/10">
                   <div>
-                    <p className="font-medium">{item.label}</p>
-                    <p className="text-sm text-muted-foreground">{item.description}</p>
+                    <p className="font-medium text-sm">{item.label}</p>
+                    <p className="text-xs text-muted-foreground">{item.description}</p>
                   </div>
                   <Switch checked={item.enabled} onCheckedChange={(val) => toggleNotification(item.label, val)} />
                 </div>
@@ -571,11 +654,16 @@ export default function Settings() {
         <SettingsSectionWithReveal index={4}>
           <div className="p-6 rounded-2xl border border-destructive/20 bg-destructive/5 flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <Shield className="w-5 h-5 text-destructive" />
-              <p className="font-medium">Account Session</p>
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <Shield className="w-5 h-5 text-destructive" />
+              </div>
+              <div>
+                <p className="font-semibold">Sign Out</p>
+                <p className="text-sm text-muted-foreground">Log out from your current session</p>
+              </div>
             </div>
-            <Button variant="outline" className="text-destructive border-destructive/20" onClick={logout}>
-              <LogOut className="w-4 h-4 mr-2" /> Sign Out
+            <Button variant="outline" className="text-destructive border-destructive/20 hover:bg-destructive hover:text-white" onClick={logout}>
+              <LogOut className="w-4 h-4 mr-2" /> Logout
             </Button>
           </div>
         </SettingsSectionWithReveal>
