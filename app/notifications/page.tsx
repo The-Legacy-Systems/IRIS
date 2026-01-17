@@ -103,7 +103,7 @@ export default function Notifications() {
   // Mark all notifications as read
   const markAllRead = async () => {
     try {
-      await api.put("/notifications/mark-all-read"); // backend endpoint
+      await api.post("/notifications/read-all"); // backend endpoint
       setNotifications(prev => prev.map(n => ({ ...n, read: true })));
     } catch (error) {
       console.error("Error marking all read:", error);
@@ -147,9 +147,9 @@ export default function Notifications() {
             <Button variant="outline" size="sm" className="gap-2 border-border/50" onClick={markAllRead}>
               <CheckCheck className="w-4 h-4" /> Mark all read
             </Button>
-            <Button variant="ghost" size="icon">
+            {/* <Button variant="ghost" size="icon">
               <Settings className="w-5 h-5" />
-            </Button>
+            </Button> */}
           </div>
         </div>
       </div>

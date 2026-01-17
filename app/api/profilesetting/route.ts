@@ -42,11 +42,12 @@ export async function PUT(req: NextRequest) {
 
     const { id: userId } = JSON.parse(raw);
     const body = await req.json();
+    console.log(body)
 
     const payload: any = {};
     if (body.name) payload.name = body.name;
     if (body.email) payload.email = body.email;
-    if (body.agentName) payload.agent_name = body.agentName;
+    if (body.agent_name) payload.agent_name = body.agent_name;
     
     // ✅ Add connection flags if you want them to sync here too
     if (body.pipedrive_connected !== undefined) {
